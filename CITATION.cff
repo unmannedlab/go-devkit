@@ -1,10 +1,14 @@
 cff-version: 1.2.0
-message: "If you use The Great Outdoors Dataset or go-devkit, please cite our paper."
+message: "If you use The Great Outdoors Dataset or go-devkit, please cite our IEEE IV 2026 paper."
 title: "GO: The Great Outdoors Multimodal Dataset"
-type: dataset
+type: software
 url: "https://unmannedlab.github.io/the-great-outdoors-dataset/"
 repository-code: "https://github.com/maskjp/go-devkit"
+doi: "10.1109/IV66570.2026.11623979"
 identifiers:
+  - type: doi
+    value: "10.1109/IV66570.2026.11623979"
+    description: "2026 IEEE Intelligent Vehicles Symposium (IV)"
   - type: other
     value: "arXiv:2501.19274"
     description: "arXiv preprint"
@@ -32,4 +36,34 @@ authors:
     given-names: Jia
   - family-names: Saripalli
     given-names: Srikanth
-date-released: "2025-01-31"
+preferred-citation:
+  type: conference-paper
+  title: "GO: The Great Outdoors Multimodal Dataset"
+  collection-title: "2026 IEEE Intelligent Vehicles Symposium (IV)"
+  year: 2026
+  start: 1496
+  end: 1502
+  doi: "10.1109/IV66570.2026.11623979"
+  authors:
+    - family-names: Jiang
+      given-names: Peng
+    - family-names: Viswanath
+      given-names: Kasi
+    - family-names: Nagariya
+      given-names: Akhil
+    - family-names: Chustz
+      given-names: George
+    - family-names: Wigness
+      given-names: Maggie
+    - family-names: Osteen
+      given-names: Philip
+    - family-names: Overbye
+      given-names: Timothy
+    - family-names: Ellis
+      given-names: Christian
+    - family-names: Quang
+      given-names: Long
+    - family-names: Huang
+      given-names: Jia
+    - family-names: Saripalli
+      given-names: Srikanth

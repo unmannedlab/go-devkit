@@ -70,7 +70,7 @@ go-devkit = "go_devkit.cli:app"
 Homepage = "https://unmannedlab.github.io/the-great-outdoors-dataset/"
 Repository = "https://github.com/maskjp/go-devkit"
 Issues = "https://github.com/maskjp/go-devkit/issues"
-Paper = "https://arxiv.org/abs/2501.19274"
+Paper = "https://doi.org/10.1109/IV66570.2026.11623979"
 Dataset = "https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset"
 
 [tool.hatch.build.targets.wheel]
