@@ -1,0 +1,109 @@
+split_name: go_sequence_disjoint_v2
+split_mode: route_aware_session_disjoint
+description: Official route-aware session-disjoint benchmark splits for RGB segmentation,
+  LWIR segmentation, refined LWIR segmentation, and RGB captioning. Every split boundary
+  has >= 300 s temporal separation, known repeated-location sessions (Apr 22 yard,
+  Apr 23 Route 1) are co-assigned in train, and membership is unified across all four
+  modalities.
+min_cross_split_gap_seconds: 300.0
+allow_val_test_bag_overlap: false
+cross_modal_unified: true
+coassigned_repeated_locations:
+- - 2024-04-22_session_a
+  - 2024-04-22_session_b_mout
+- - route1_morning_2024-04-23-08-24-52
+  - tamu_full_stack_route_1_run_2_2024-04-23-10-27-20
+sessions:
+  train:
+  - 2024-04-22_session_a
+  - 2024-04-22_session_b_mout
+  - route1_morning_2024-04-23-08-24-52
+  - tamu_full_stack_route_1_run_2_2024-04-23-10-27-20
+  - tamu_full_stack_ravine_run_1_2024-04-23-12-21-36
+  - 2025-01-24-09-44-24_newcal
+  - 2025-01-24_midmorning_runs
+  val:
+  - tamu_full_high_speed_run_1_2024-04-23-15-46-20
+  - 2025-01-23_afternoon_runs
+  - 2025-01-24-12-01-38_newcal
+  test:
+  - tamu_full_stack_morning_runs_2024-04-24
+  - 2025-01-24-13-07-50_newcal
+counts:
+  rgb_segmentation:
+    train: 2050
+    val: 423
+    test: 311
+  lwir_segmentation:
+    train: 1888
+    val: 419
+    test: 310
+  lwir_segmentation_refined:
+    train: 453
+    val: 172
+    test: 150
+  rgb_caption:
+    train: 1031
+    val: 423
+    test: 311
+session_intervals_ns:
+- name: 2024-04-22_session_a
+  split: train
+  campaign: '2024'
+  t_min_ns: 1713816735689711104
+  t_max_ns: 1713817632866283264
+- name: 2024-04-22_session_b_mout
+  split: train
+  campaign: '2024'
+  t_min_ns: 1713818871343163392
+  t_max_ns: 1713819552343777024
+- name: route1_morning_2024-04-23-08-24-52
+  split: train
+  campaign: '2024'
+  t_min_ns: 1713875098685432832
+  t_max_ns: 1713876960250621952
+- name: tamu_full_stack_route_1_run_2_2024-04-23-10-27-20
+  split: train
+  campaign: '2024'
+  t_min_ns: 1713882479631455232
+  t_max_ns: 1713883730110542080
+- name: tamu_full_stack_ravine_run_1_2024-04-23-12-21-36
+  split: train
+  campaign: '2024'
+  t_min_ns: 1713889299124358696
+  t_max_ns: 1713891292186986313
+- name: tamu_full_high_speed_run_1_2024-04-23-15-46-20
+  split: val
+  campaign: '2024'
+  t_min_ns: 1713901583271129600
+  t_max_ns: 1713901768640887808
+- name: tamu_full_stack_morning_runs_2024-04-24
+  split: test
+  campaign: '2024'
+  t_min_ns: 1713961845322292957
+  t_max_ns: 1713963837686216448
+- name: 2025-01-23_afternoon_runs
+  split: val
+  campaign: '2025'
+  t_min_ns: 1737669439105706752
+  t_max_ns: 1737671580389556455
+- name: 2025-01-24-09-44-24_newcal
+  split: train
+  campaign: '2025'
+  t_min_ns: 1737729867994173601
+  t_max_ns: 1737730643114833664
+- name: 2025-01-24_midmorning_runs
+  split: train
+  campaign: '2025'
+  t_min_ns: 1737730947176315602
+  t_max_ns: 1737734177532149248
+- name: 2025-01-24-12-01-38_newcal
+  split: val
+  campaign: '2025'
+  t_min_ns: 1737738101849774878
+  t_max_ns: 1737739556183016285
+- name: 2025-01-24-13-07-50_newcal
+  split: test
+  campaign: '2025'
+  t_min_ns: 1737742076150133248
+  t_max_ns: 1737742353037597952

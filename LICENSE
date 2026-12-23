@@ -1,0 +1,18 @@
+Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported (CC BY-NC-SA 3.0)
+
+Copyright (c) 2025-2026 Texas A&M University & DEVCOM Army Research Laboratory.
+
+All datasets, metadata, calibration files, and devkit code in this package are
+distributed under the Creative Commons Attribution-NonCommercial-ShareAlike 3.0
+Unported License, matching the published terms of The Great Outdoors Dataset:
+https://unmannedlab.github.io/the-great-outdoors-dataset/
+
+Full legal code:
+https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode
+
+Summary of terms:
+- Attribution: You must give appropriate credit (cite Jiang et al., arXiv:2501.19274),
+  provide a link to the license, and indicate if changes were made.
+- NonCommercial: You may not use the material for commercial purposes.
+- ShareAlike: If you remix, transform, or build upon the material, you must distribute
+  your contributions under the same license as the original.

@@ -1,0 +1,278 @@
+dataset: The Great Outdoors Dataset
+hf_bucket: hf://buckets/maskjp/the-great-outdoors-dataset
+hf_resolve_base: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve
+
+sequences:
+  2025-01-23-11-44-47:
+    bag: 2025-01-23-11-44-47.bag
+    radar_archive: 2025-01-23-11-44-47.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 1.63
+    duration_min: 23.6
+    gps_point_count: 5667
+    newcal_tf: false
+    bag_url: https://drive.google.com/file/d/1DnlHM0gBaXsVSXpLhgYeCKYOcRjuHkBh/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-23-11-44-47.bag.tar.gz
+    radar_sync_status: synced_via_bag_time
+    radar_sync_csv: 2025-01-23-11-44-47_radar_sync.csv
+    known_issues:
+      - radar_timestamp_drift
+      - radar_partial_packet_loss
+
+  2025-01-23-12-37-23:
+    bag: 2025-01-23-12-37-23.bag
+    radar_archive: 2025-01-23-12-37-23.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 0.85
+    duration_min: 5.0
+    gps_point_count: 1208
+    newcal_tf: false
+    bag_url: https://drive.google.com/file/d/1IkNbZnu8WRaM41K9LneI7obd5r7RQMHD/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-23-12-37-23.bag.tar.gz
+    radar_sync_status: synced_via_bag_time
+    radar_sync_csv: 2025-01-23-12-37-23_radar_sync.csv
+    known_issues:
+      - radar_timestamp_drift
+      - radar_partial_packet_loss
+
+  2025-01-23-12-43-56:
+    bag: 2025-01-23-12-43-56.bag
+    radar_archive: 2025-01-23-12-43-56.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 0.95
+    duration_min: 6.8
+    gps_point_count: 1643
+    newcal_tf: false
+    bag_url: https://drive.google.com/file/d/1mM1MaU_FbtOgnOgPt8c0rxIeDYrUpq6o/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-23-12-43-56.bag.tar.gz
+    radar_sync_status: synced_via_bag_time
+    radar_sync_csv: 2025-01-23-12-43-56_radar_sync.csv
+    known_issues:
+      - radar_timestamp_drift
+      - radar_partial_packet_loss
+
+  2025-01-23-16-57-14:
+    bag: 2025-01-23-16-57-14.bag
+    radar_archive: 2025-01-23-16-57-14.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 2.61
+    duration_min: 19.5
+    gps_point_count: 4683
+    newcal_tf: false
+    bag_url: https://drive.google.com/file/d/1vgIqpSPnvd-eoPEKLYlcioNDlK5dJBO1/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-23-16-57-14.bag.tar.gz
+    radar_sync_status: synced_via_bag_time
+    radar_sync_csv: 2025-01-23-16-57-14_radar_sync.csv
+    known_issues:
+      - radar_timestamp_drift
+
+  2025-01-23-17-19-16:
+    bag: 2025-01-23-17-19-16.bag
+    radar_archive: 2025-01-23-17-19-16.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 2.61
+    duration_min: 13.8
+    gps_point_count: 3314
+    newcal_tf: false
+    bag_url: https://drive.google.com/file/d/1piAgZsgz3XjvBzHSlPJ3rVmc815EML7V/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-23-17-19-16.bag.tar.gz
+    radar_sync_status: synced_via_bag_time
+    radar_sync_csv: 2025-01-23-17-19-16_radar_sync.csv
+    known_issues:
+      - radar_timestamp_drift
+
+  2025-01-24-09-44-24_newcal:
+    bag: 2025-01-24-09-44-24_newcal.bag
+    radar_archive: 2025-01-24-09-44-24_newcal.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 2.03
+    duration_min: 13.2
+    gps_point_count: 3167
+    newcal_tf: true
+    bag_url: https://drive.google.com/file/d/17ktBuuFHRcVtO69ox2zCDuDlj9Od2igh/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-24-09-44-24_newcal.bag.tar.gz
+    radar_sync_status: trimmed_extra_pngs
+    radar_sync_csv: 2025-01-24-09-44-24_newcal_radar_sync.csv
+    known_issues:
+      - radar_extra_pngs_in_unsynced_archive
+
+  2025-01-24-10-02-23_newcal:
+    bag: 2025-01-24-10-02-23_newcal.bag
+    radar_archive: 2025-01-24-10-02-23_newcal.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 2.74
+    duration_min: 17.9
+    gps_point_count: 4294
+    newcal_tf: true
+    bag_url: https://drive.google.com/file/d/1ZbI6u4ewPNK7709X7nAVmoCwfv3lb1hv/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-24-10-02-23_newcal.bag.tar.gz
+    radar_sync_status: synced
+    radar_sync_csv: null
+    known_issues: []
+
+  2025-01-24-10-24-27:
+    bag: 2025-01-24-10-24-27.bag
+    radar_archive: 2025-01-24-10-24-27.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 2.58
+    duration_min: 15.6
+    gps_point_count: 3756
+    newcal_tf: false
+    bag_url: https://drive.google.com/file/d/1sveYnTHbjln9nY0z9tdHsdXJlHA608zR/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-24-10-24-27.bag.tar.gz
+    radar_sync_status: synced
+    radar_sync_csv: null
+    known_issues: []
+
+  2025-01-24-10-42-36_newcal:
+    bag: 2025-01-24-10-42-36_newcal.bag
+    radar_archive: 2025-01-24-10-42-36_newcal.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 2.61
+    duration_min: 13.8
+    gps_point_count: 3311
+    newcal_tf: true
+    bag_url: https://drive.google.com/file/d/1qlGjFenEoXRKXIm6-0w9XRefIRavMWUg/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-24-10-42-36_newcal.bag.tar.gz
+    radar_sync_status: synced
+    radar_sync_csv: null
+    known_issues: []
+
+  2025-01-24-12-01-38_newcal:
+    bag: 2025-01-24-12-01-38_newcal.bag
+    radar_archive: 2025-01-24-12-01-38_newcal.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 1.64
+    duration_min: 24.4
+    gps_point_count: 5859
+    newcal_tf: true
+    bag_url: https://drive.google.com/file/d/1wjVojkr3fWL_vJYBZXZWTF6w6nlPhp91/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-24-12-01-38_newcal.bag.tar.gz
+    radar_sync_status: synced
+    radar_sync_csv: null
+    known_issues: []
+
+  2025-01-24-13-07-50_newcal:
+    bag: 2025-01-24-13-07-50_newcal.bag
+    radar_archive: 2025-01-24-13-07-50_newcal.bag.tar.gz
+    campaign: "2025"
+    season: winter
+    length_km: 0.86
+    duration_min: 4.8
+    gps_point_count: 1144
+    newcal_tf: true
+    bag_url: https://drive.google.com/file/d/1fb85bJM3pGi8X022zui68ElKp_huvIB2/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/2025-01-24-13-07-50_newcal.bag.tar.gz
+    radar_sync_status: synced
+    radar_sync_csv: null
+    known_issues: []
+
+  route1_morning_2024-04-23-08-24-52:
+    bag: route1_morning_2024-04-23-08-24-52.bag
+    radar_archive: route1_morning_2024-04-23-08-24-52.bag.tar.gz
+    campaign: "2024"
+    season: spring
+    length_km: 2.68
+    duration_min: 31.2
+    gps_point_count: 7485
+    newcal_tf: false
+    bag_url: https://drive.google.com/file/d/1sj5XHC8OQ4ABZPTwhsh-zBXA-7KGLHDn/view?usp=drive_link
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/route1_morning_2024-04-23-08-24-52.bag.tar.gz
+    radar_sync_status: synced_via_bag_time
+    radar_sync_csv: route1_morning_2024-04-23-08-24-52_radar_sync.csv
+    known_issues:
+      - lidar_partial_loss
+      - radar_timestamp_drift
+
+  tamu_full_stack_route_1_run_2_2024-04-23-10-27-20:
+    bag: tamu_full_stack_route_1_run_2_2024-04-23-10-27-20.bag
+    radar_archive: tamu_full_stack_route_1_run_2_2024-04-23-10-27-20.bag.tar.gz
+    campaign: "2024"
+    season: spring
+    length_km: 2.78
+    duration_min: 30.9
+    gps_point_count: 7407
+    newcal_tf: false
+    bag_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/bags/tamu_full_stack_route_1_run_2_2024-04-23-10-27-20.bag
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/tamu_full_stack_route_1_run_2_2024-04-23-10-27-20.bag.tar.gz
+    radar_sync_status: synced
+    radar_sync_csv: null
+    known_issues:
+      - lidar_partial_loss
+
+  tamu_full_stack_ravine_run_1_2024-04-23-12-21-36:
+    bag: tamu_full_stack_ravine_run_1_2024-04-23-12-21-36.bag
+    radar_archive: null
+    campaign: "2024"
+    season: spring
+    length_km: 1.85
+    duration_min: 33.4
+    gps_point_count: 8018
+    newcal_tf: false
+    bag_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/bags/tamu_full_stack_ravine_run_1_2024-04-23-12-21-36.bag
+    radar_url: null
+    radar_sync_status: none
+    radar_sync_csv: null
+    known_issues:
+      - lidar_partial_loss
+      - no_radar_archive
+
+  tamu_full_high_speed_run_1_2024-04-23-15-46-20:
+    bag: tamu_full_high_speed_run_1_2024-04-23-15-46-20.bag
+    radar_archive: tamu_full_high_speed_run_1_2024-04-23-15-46-20.bag.tar.gz
+    campaign: "2024"
+    season: spring
+    length_km: 0.57
+    duration_min: 3.4
+    gps_point_count: 825
+    newcal_tf: false
+    bag_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/bags/tamu_full_high_speed_run_1_2024-04-23-15-46-20.bag
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/tamu_full_high_speed_run_1_2024-04-23-15-46-20.bag.tar.gz
+    radar_sync_status: synced_via_bag_time
+    radar_sync_csv: tamu_full_high_speed_run_1_2024-04-23-15-46-20_radar_sync.csv
+    known_issues:
+      - lidar_partial_loss
+      - radar_timestamp_drift
+
+  tamu_full_stack_morning_run_1_2024-04-24-08-30-42:
+    bag: tamu_full_stack_morning_run_1_2024-04-24-08-30-42.bag
+    radar_archive: tamu_full_stack_morning_run_1_2024-04-24-08-30-42.bag.tar.gz
+    campaign: "2024"
+    season: spring
+    length_km: 2.34
+    duration_min: 13.0
+    gps_point_count: 3127
+    newcal_tf: false
+    bag_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/bags/tamu_full_stack_morning_run_1_2024-04-24-08-30-42.bag
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/tamu_full_stack_morning_run_1_2024-04-24-08-30-42.bag.tar.gz
+    radar_sync_status: synced
+    radar_sync_csv: null
+    known_issues:
+      - lidar_partial_loss
+
+  tamu_full_stack_morning_run_2_2024-04-24-08-46-21:
+    bag: tamu_full_stack_morning_run_2_2024-04-24-08-46-21.bag
+    radar_archive: tamu_full_stack_morning_run_2_2024-04-24-08-46-21.bag.tar.gz
+    campaign: "2024"
+    season: spring
+    length_km: 2.84
+    duration_min: 17.9
+    gps_point_count: 4233
+    newcal_tf: false
+    bag_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/bags/tamu_full_stack_morning_run_2_2024-04-24-08-46-21.bag
+    radar_url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/radar_data/tamu_full_stack_morning_run_2_2024-04-24-08-46-21.bag.tar.gz
+    radar_sync_status: synced_via_bag_time
+    radar_sync_csv: tamu_full_stack_morning_run_2_2024-04-24-08-46-21_radar_sync.csv
+    known_issues:
+      - lidar_partial_loss
+      - radar_timestamp_drift

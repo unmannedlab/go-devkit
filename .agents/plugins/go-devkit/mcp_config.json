@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "go-devkit": {
+      "command": "go-devkit",
+      "args": ["agent", "mcp"],
+      "env": {
+        "GO_DATA_ROOT": "~/go_dataset",
+        "GO_MCP_ALLOWED_ROOTS": "~/go_dataset"
+      }
+    }
+  }
+}

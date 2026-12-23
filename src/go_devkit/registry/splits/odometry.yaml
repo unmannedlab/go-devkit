@@ -1,0 +1,51 @@
+# Canonical sequence groupings for Odometry, SLAM, and Cross-Season benchmarking.
+tracks:
+  clean_winter_full:
+    description: Clean January 2025 sequences with full LiDAR, synced radar, and RTK GPS.
+    sequences:
+      - 2025-01-24-09-44-24_newcal
+      - 2025-01-24-10-02-23_newcal
+      - 2025-01-24-10-24-27
+      - 2025-01-24-10-42-36_newcal
+      - 2025-01-24-12-01-38_newcal
+      - 2025-01-24-13-07-50_newcal
+
+  winter_extended:
+    description: All January 2025 sequences (Jan 23 runs require radar sync CSV; morning runs have partial radar drops).
+    sequences:
+      - 2025-01-23-11-44-47
+      - 2025-01-23-12-37-23
+      - 2025-01-23-12-43-56
+      - 2025-01-23-16-57-14
+      - 2025-01-23-17-19-16
+      - 2025-01-24-09-44-24_newcal
+      - 2025-01-24-10-02-23_newcal
+      - 2025-01-24-10-24-27
+      - 2025-01-24-10-42-36_newcal
+      - 2025-01-24-12-01-38_newcal
+      - 2025-01-24-13-07-50_newcal
+
+  spring_degraded_lidar:
+    description: April 2024 sequences (partial LiDAR packet loss; useful for radar/visual/IMU degradation robustness).
+    sequences:
+      - route1_morning_2024-04-23-08-24-52
+      - tamu_full_stack_route_1_run_2_2024-04-23-10-27-20
+      - tamu_full_stack_ravine_run_1_2024-04-23-12-21-36
+      - tamu_full_high_speed_run_1_2024-04-23-15-46-20
+      - tamu_full_stack_morning_run_1_2024-04-24-08-30-42
+      - tamu_full_stack_morning_run_2_2024-04-24-08-46-21
+
+  cross_season_eval:
+    description: Train/calibrate on Spring 2024, test on Winter 2025 (or vice versa) for seasonal domain shift.
+    spring:
+      - route1_morning_2024-04-23-08-24-52
+      - tamu_full_stack_route_1_run_2_2024-04-23-10-27-20
+      - tamu_full_stack_morning_run_1_2024-04-24-08-30-42
+      - tamu_full_stack_morning_run_2_2024-04-24-08-46-21
+    winter:
+      - 2025-01-24-09-44-24_newcal
+      - 2025-01-24-10-02-23_newcal
+      - 2025-01-24-10-24-27
+      - 2025-01-24-10-42-36_newcal
+      - 2025-01-24-12-01-38_newcal
+      - 2025-01-24-13-07-50_newcal

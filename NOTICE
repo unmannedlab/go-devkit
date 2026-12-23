@@ -1,0 +1,15 @@
+The Great Outdoors (GO) Dataset & Devkit — Third-Party Notices and Provenance
+
+1. Semantic Ontology:
+   The 23-class off-road semantic taxonomy extends RELLIS-3D
+   (https://github.com/unmannedlab/RELLIS-3D) with additional outdoor terrain
+   categories (mulch, gravel, snow).
+
+2. Caption Annotation Workflow:
+   Human-refined captions in `go_rgb_caption.zip` were produced via a
+   human-in-the-loop workflow using CLIP visual embeddings for representative
+   frame selection and Qwen2.5-72B initial drafts refined by human annotators.
+
+3. Radar Format:
+   Extracted polar radar archives adopt the Oxford Radar RobotCar 400x6011 uint8
+   polar PNG header convention for Navtech CTS350-X spinning mmWave radar sweeps.

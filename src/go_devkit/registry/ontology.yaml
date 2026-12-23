@@ -1,0 +1,37 @@
+# The Great Outdoors (GO) 23-class semantic ontology (extending RELLIS-3D).
+# Verified against released `classes.json`, `class_id_mapping.json`, and `masks_color/`.
+# `id` is contiguous train/eval class index [0..22]; `raw_id` is the base ID stored in released `masks/*.png`.
+ontology_name: go23
+ignore_index: 0
+
+traversability_groups:
+  0: void
+  1: smooth_traversable
+  2: rough_traversable
+  3: non_traversable_obstacle
+  4: sky
+
+classes:
+  - { id: 0,  raw_id: 0,  name: void,     color: [0, 0, 0],       traversability: 0, rellis3d_id: 0  }
+  - { id: 1,  raw_id: 1,  name: dirt,     color: [127, 82, 32],   traversability: 1, rellis3d_id: 1  }
+  - { id: 2,  raw_id: 3,  name: grass,    color: [0, 102, 0],     traversability: 2, rellis3d_id: 3  }
+  - { id: 3,  raw_id: 4,  name: trees,    color: [0, 255, 0],     traversability: 3, rellis3d_id: 4  }
+  - { id: 4,  raw_id: 5,  name: pole,     color: [20, 153, 153],  traversability: 3, rellis3d_id: 5  }
+  - { id: 5,  raw_id: 6,  name: water,    color: [0, 128, 255],   traversability: 3, rellis3d_id: 6  }
+  - { id: 6,  raw_id: 7,  name: sky,      color: [20, 0, 230],    traversability: 4, rellis3d_id: 7  }
+  - { id: 7,  raw_id: 8,  name: vehicle,  color: [255, 242, 0],   traversability: 3, rellis3d_id: 8  }
+  - { id: 8,  raw_id: 9,  name: object,   color: [245, 0, 135],   traversability: 3, rellis3d_id: 9  }
+  - { id: 9,  raw_id: 10, name: asphalt,  color: [75, 75, 75],    traversability: 1, rellis3d_id: 10 }
+  - { id: 10, raw_id: 12, name: building, color: [250, 20, 10],   traversability: 3, rellis3d_id: 12 }
+  - { id: 11, raw_id: 15, name: log,      color: [102, 0, 0],     traversability: 3, rellis3d_id: 15 }
+  - { id: 12, raw_id: 17, name: person,   color: [180, 135, 230], traversability: 3, rellis3d_id: 17 }
+  - { id: 13, raw_id: 18, name: fence,    color: [110, 0, 200],   traversability: 3, rellis3d_id: 18 }
+  - { id: 14, raw_id: 19, name: bush,     color: [255, 153, 204], traversability: 3, rellis3d_id: 19 }
+  - { id: 15, raw_id: 23, name: concrete, color: [170, 170, 170], traversability: 1, rellis3d_id: 23 }
+  - { id: 16, raw_id: 27, name: barrier,  color: [41, 121, 255],  traversability: 3, rellis3d_id: 27 }
+  - { id: 17, raw_id: 31, name: puddle,   color: [125, 225, 215], traversability: 2, rellis3d_id: 31 }
+  - { id: 18, raw_id: 33, name: mud,      color: [99, 66, 34],    traversability: 2, rellis3d_id: 33 }
+  - { id: 19, raw_id: 34, name: rubble,   color: [120, 35, 150],  traversability: 2, rellis3d_id: 34 }
+  - { id: 20, raw_id: 35, name: mulch,    color: [128, 0, 255],   traversability: 2, rellis3d_id: null }
+  - { id: 21, raw_id: 36, name: gravel,   color: [145, 145, 145], traversability: 1, rellis3d_id: null }
+  - { id: 22, raw_id: 37, name: snow,     color: [240, 240, 240], traversability: 2, rellis3d_id: null }

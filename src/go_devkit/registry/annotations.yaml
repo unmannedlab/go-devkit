@@ -1,0 +1,49 @@
+annotations:
+  rgb_segmentation:
+    filename: go_rgb_segmentation.zip
+    modality: rgb
+    task: segmentation
+    url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/annotations_v2/go_rgb_segmentation.zip
+    size_bytes: 1586204743
+    sha256: d56a3a75cf3cfbd0286f0b5e25dd2a73bee6877a81d132c248adf5055bd8f8cc
+    description: RGB semantic segmentation labels v2 (23-class GO ontology, route-aware sequence-disjoint splits; 2050 train / 423 val / 311 test).
+
+  rgb_caption:
+    filename: go_rgb_caption.zip
+    modality: rgb
+    task: captioning
+    url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/annotations_v2/go_rgb_caption.zip
+    size_bytes: 782209963
+    sha256: 7a20d064a832578f461bf3f47e3caf794a3b560b9f55a4097a092ff308d56ec1
+    description: Human-refined short and long captions for RGB frames v2 (route-aware sequence-disjoint splits; 1031 train / 423 val / 311 test).
+
+  lwir_segmentation:
+    filename: go_lwir_segmentation.zip
+    modality: lwir
+    task: segmentation
+    url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/annotations_v2/go_lwir_segmentation.zip
+    size_bytes: 443159439
+    sha256: 9e1a8051daf150d8fa37ed02032aa53db40f41e0701e0f5a194a3a3ee158dd6d
+    description: Projected LWIR semantic segmentation package v2 (1-ch grayscale L PNGs, route-aware sequence-disjoint splits; 1888 train / 419 val / 310 test).
+
+  lwir_segmentation_refined:
+    filename: go_lwir_segmentation_refined.zip
+    modality: lwir
+    task: segmentation
+    url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/annotations_v2/go_lwir_segmentation_refined.zip
+    size_bytes: 2312758
+    sha256: 6be430e5265b6c9997474b028c8a1162c57b331d07fd80a99a712af5c07de5b1
+    description: Refined CVAT/CRF LWIR semantic mask overrides v2 (route-aware sequence-disjoint splits; 453 train / 172 val / 150 test) pairing 1-to-1 with lwir_segmentation images.
+
+calibrations:
+  calib_2024:
+    filename: calib_2024.yaml
+    campaign: "2024"
+    url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/calibration/calib_2024.yaml
+  calib_2025:
+    filename: calib_2025.yaml
+    campaign: "2025"
+    url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/calibration/calib_2025.yaml
+  radar_timestamp_sync:
+    filename: radar_timestamp_sync.zip
+    url: https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/calibration/radar_timestamp_sync.zip

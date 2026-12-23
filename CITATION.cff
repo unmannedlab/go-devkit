@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use The Great Outdoors Dataset or go-devkit, please cite our paper."
+title: "GO: The Great Outdoors Multimodal Dataset"
+type: dataset
+url: "https://unmannedlab.github.io/the-great-outdoors-dataset/"
+identifiers:
+  - type: other
+    value: "arXiv:2501.19274"
+    description: "arXiv preprint"
+license: CC-BY-NC-SA-3.0
+authors:
+  - family-names: Jiang
+    given-names: Peng
+  - family-names: Viswanath
+    given-names: Kasi
+  - family-names: Nagariya
+    given-names: Akhil
+  - family-names: Chustz
+    given-names: George
+  - family-names: Wigness
+    given-names: Maggie
+  - family-names: Osteen
+    given-names: Philip
+  - family-names: Overbye
+    given-names: Timothy
+  - family-names: Ellis
+    given-names: Christian
+  - family-names: Quang
+    given-names: Long
+  - family-names: Huang
+    given-names: Jia
+  - family-names: Saripalli
+    given-names: Srikanth
+date-released: "2025-01-31"
