@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "great-outdoors-devkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "SDK, benchmarking harness, format exporters, visualizer, and AI agent skills for The Great Outdoors (GO) Multimodal Off-Road Dataset"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -85,6 +85,9 @@ include = [
     "/src",
     "/tests",
     "/examples",
+    "/notebooks",
+    "/samples/README.md",
+    "/samples/go-mini-v2.zip",
     "/.agents",
     "/AGENTS.md",
     "/README.md",

@@ -6,6 +6,7 @@ import hashlib
 import inspect
 import os
 import re
+import shlex
 import shutil
 import tempfile
 import urllib.request
@@ -132,7 +133,7 @@ def download_url(
             if result is None or not tmp.exists() or tmp.stat().st_size == 0:
                 raise RuntimeError(f"gdown failed to download {url}")
         else:
-            req = urllib.request.Request(url, headers={"User-Agent": "great-outdoors-devkit/0.1"})
+            req = urllib.request.Request(url, headers={"User-Agent": "great-outdoors-devkit/0.2"})
             with urllib.request.urlopen(req, timeout=float(timeout_s)) as resp:
                 ctype = (resp.headers.get("Content-Type") or "").lower()
                 if "text/html" in ctype and dest.suffix.lower() not in (".html", ".htm"):
@@ -175,10 +176,8 @@ def download_url(
 
         os.replace(tmp, dest)
         return dest
-    except Exception:
-        if tmp.exists():
-            tmp.unlink(missing_ok=True)
-        raise
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def extract_zip(
@@ -280,10 +279,13 @@ def download_annotations(
 ) -> dict[str, Path]:
     """Download one or more curated annotation packages."""
     paths = DataPaths.resolve(root)
+    # Never write new v2 downloads into a legacy directory during a bucket sync.
+    v2 = paths.root / "annotations_v2"
+    destination = v2 if v2.is_dir() else paths.annotations_dir
     results: dict[str, Path] = {}
     for key in keys:
         pkg = get_annotation(key)
-        zip_dest = paths.annotations_dir / pkg.filename
+        zip_dest = destination / pkg.filename
         download_url(
             pkg.url,
             zip_dest,
@@ -292,7 +294,7 @@ def download_annotations(
             expected_size=pkg.size_bytes,
         )
         if extract and zip_dest.suffix == ".zip":
-            out_dir = paths.annotations_dir / zip_dest.stem
+            out_dir = destination / zip_dest.stem
             extract_zip(zip_dest, out_dir, overwrite=overwrite)
             results[key] = out_dir
         else:
@@ -345,10 +347,49 @@ def _clean_winter_sequences() -> list[str]:
     return list(load_odometry_tracks()["clean_winter_full"]["sequences"])
 
 
+MINI_FILENAME = "go-mini-v2.zip"
+MINI_SHA256 = "d708cbe9b5e0c98ee99ea3093560349d5323fe9c36956d1f05001919a0e8216b"
+MINI_SIZE = 7_489_093
+MINI_URL = f"https://raw.githubusercontent.com/maskjp/go-devkit/v0.2.0/samples/{MINI_FILENAME}"
+MINI_CHECKOUT = Path(__file__).resolve().parents[2] / "samples" / MINI_FILENAME
+
+
+def download_mini(
+    root: str | Path | None = None, *, extract: bool = True, overwrite: bool = False
+) -> Path:
+    """Use the local sample when available, keeping it isolated from full annotations."""
+    base = DataPaths.resolve(root).root
+    archive = base / MINI_FILENAME
+    target = archive.with_suffix("")
+    if extract and target.exists() and not (target / EXTRACT_COMPLETE_MARKER).is_file():
+        raise FileExistsError(f"Refusing to replace unmanaged directory {target}. Choose another root.")
+
+    url = MINI_CHECKOUT.as_uri() if MINI_CHECKOUT.is_file() else MINI_URL
+    try:
+        download_url(
+            url, archive, expected_sha256=MINI_SHA256, expected_size=MINI_SIZE, overwrite=overwrite
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        reason = str(exc).removesuffix(" Re-run with overwrite=True.")
+        message = (
+            f"Could not prepare GO-Mini. {reason} "
+            f"Copy a verified {MINI_FILENAME} to {archive} "
+            f"(expected size {MINI_SIZE} bytes, SHA-256 {MINI_SHA256}), "
+            f"or retry with `go-devkit download --task mini --overwrite --out {shlex.quote(str(base))}`."
+        )
+        if isinstance(exc, ValueError):
+            raise ValueError(message) from exc
+        raise RuntimeError(message) from exc
+    if not extract:
+        return archive
+    return extract_zip(archive, target, overwrite=overwrite)
+
+
 TASK_PRESETS: dict[str, dict[str, object]] = {
+    "mini": {},
     "rgb-seg": {"annotations": ["rgb_segmentation"]},
     "lwir-seg": {"annotations": ["lwir_segmentation"]},
-    "lwir-seg-refined": {"annotations": ["lwir_segmentation_refined"]},
+    "lwir-seg-refined": {"annotations": ["lwir_segmentation", "lwir_segmentation_refined"]},
     "caption": {"annotations": ["rgb_caption"]},
     "annotations-all": {"annotations": [p.key for p in list_annotations()]},
     "calibrations": {"calibrations_only": True},
@@ -376,6 +417,9 @@ def download_task(
     if task not in TASK_PRESETS:
         raise ValueError(f"Unknown task preset '{task}'. Available: {sorted(TASK_PRESETS)}")
     paths = DataPaths.resolve(root)
+    if task == "mini":
+        mini = download_mini(root, extract=extract, overwrite=overwrite)
+        return {"root": str(paths.root), "task": task, "mini": str(mini)}
     sync_bundled_calibrations(paths, overwrite=overwrite)
     spec = TASK_PRESETS[task]
     out: dict[str, object] = {"root": str(paths.root), "task": task}

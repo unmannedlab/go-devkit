@@ -66,12 +66,7 @@ class GOSegmentationDataset:
             if not src.exists():
                 raise FileNotFoundError(f"Explicit package_dir does not exist: {src}")
         else:
-            src = self.paths.find_annotation_dir(pkg_key)
-            if src is None:
-                raise FileNotFoundError(
-                    f"Annotation package '{pkg_key}' not found under {self.paths.root}. "
-                    f"Run `go-devkit download --task {task_name}` or pass `package_dir=...`."
-                )
+            src = self.paths.require_annotation_dir(pkg_key, task_name)
 
         ref_src: Path | None = None
         if self.modality == "lwir" and (use_refined_lwir or refined_only or refined_mask_dir is not None):
@@ -80,12 +75,9 @@ class GOSegmentationDataset:
                 if not ref_src.exists():
                     raise FileNotFoundError(f"Explicit refined_mask_dir does not exist: {ref_src}")
             else:
-                ref_src = self.paths.find_annotation_dir("lwir_segmentation_refined")
-                if ref_src is None:
-                    raise FileNotFoundError(
-                        f"Refined LWIR masks not found under {self.paths.root}. "
-                        "Run `go-devkit download --task lwir-seg-refined` or pass `refined_mask_dir=...`."
-                    )
+                ref_src = self.paths.require_annotation_dir(
+                    "lwir_segmentation_refined", "lwir-seg-refined"
+                )
 
         self.source_path = src
         self.refined_source_path = ref_src

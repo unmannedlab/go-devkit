@@ -19,7 +19,22 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
       - name: Install dependencies
         run: uv sync --python ${{ matrix.python-version }} --extra dev --extra gdrive
+      - name: Verify the GO-Mini sample is tracked
+        run: git ls-files --error-unmatch samples/go-mini-v2.zip
       - name: Run tests
         run: uv run --python ${{ matrix.python-version }} pytest -W error::RuntimeWarning
       - name: Build sdist and wheel
         run: uv build
+      - name: Test source distribution and standalone wheel
+        run: |
+          set -eu
+          tmp=$(mktemp -d)
+          tar -xzf dist/*.tar.gz -C "$tmp"
+          test -s "$tmp"/great_outdoors_devkit-*/samples/README.md
+          cmp samples/go-mini-v2.zip "$tmp"/great_outdoors_devkit-*/samples/go-mini-v2.zip
+          uv venv --python ${{ matrix.python-version }} "$tmp/wheel"
+          uv pip install --python "$tmp/wheel/bin/python" dist/*.whl
+          cp samples/go-mini-v2.zip "$tmp/"
+          cd "$tmp"
+          "$tmp/wheel/bin/go-devkit" demo --root . --out gallery
+          test -s gallery/scores.json

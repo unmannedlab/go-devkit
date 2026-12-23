@@ -7,6 +7,73 @@ Pure-Python SDK, official benchmark evaluation suite, format exporters, Rerun vi
 - **Paper**: *GO: The Great Outdoors Multimodal Dataset*, 2026 IEEE Intelligent Vehicles Symposium (IV), pp. 1496–1502 ([DOI: 10.1109/IV66570.2026.11623979](https://doi.org/10.1109/IV66570.2026.11623979), [arXiv:2501.19274](https://arxiv.org/abs/2501.19274))
 - **Hugging Face Bucket**: `hf://buckets/maskjp/the-great-outdoors-dataset`
 
+## Try GO-Mini
+
+See what changes when a person corrects projected thermal labels. The gallery
+compares RGB, thermal images, semantic masks and captions across **12 training
+scenes** from spring and winter. It runs on a CPU without ROS, a GPU or an API key.
+
+[Download the starter bundle](https://github.com/maskjp/go-devkit/releases/download/v0.2.0/go-mini-starter-0.2.0.zip) · [Open in Colab](https://colab.research.google.com/github/maskjp/go-devkit/blob/v0.2.0/notebooks/01_thermal_labels.ipynb)
+
+From this checkout, use Python 3.10 or newer in a virtual environment.
+
+```bash
+pip install -e .
+go-devkit demo
+```
+
+Open the printed local link to `go-demo/index.html`. Use the arrows to switch
+scenes. Orange pixels mark label changes. The first scene should show **23,988
+of 327,680 valid pixels changed (7.32%)** and **0.586917 mean IoU** in
+`go-demo/scores.json`. These numbers measure agreement between annotations on
+one selected frame. Model evaluation uses the full official splits.
+
+Explore the [notebook](https://github.com/maskjp/go-devkit/blob/v0.2.0/notebooks/01_thermal_labels.ipynb)
+in `notebooks/01_thermal_labels.ipynb` or run this example.
+
+```python
+from go_devkit.datasets import GOMini
+from go_devkit.viz.annotations import compare_masks
+
+scenes = GOMini()
+sample = scenes[0]
+print(sample["short_caption"])
+print(compare_masks(sample["projected"], sample["refined"]))
+```
+
+The [7.49 MB archive](https://raw.githubusercontent.com/maskjp/go-devkit/v0.2.0/samples/go-mini-v2.zip) is separate from the Python wheel.
+An editable checkout uses its local copy. Otherwise the devkit looks for
+`go-mini-v2.zip` under `$GO_DATA_ROOT` (default `~/go_dataset`) and downloads
+the SHA-256 verified sample from the `v0.2.0` GitHub release if missing.
+The checkout and source distribution include the archive in `samples/`. To use
+an offline wheel, put the ZIP in the data root first. You can also prefetch with `go-devkit download --task mini`.
+Mini is extracted into its own directory, separate from full training data.
+
+For a custom cache and output directory, run
+`go-devkit demo --root ./data --out ./gallery`. Re-running it refreshes the generated
+gallery and scores. The [sample notes](https://github.com/maskjp/go-devkit/blob/v0.2.0/samples/README.md) cover licensing,
+selection, integrity and rebuilding.
+
+### Local starter bundle
+
+Extract the bundle and open `go-demo/index.html` in a browser to explore it
+without installing anything. To regenerate the gallery from Python, run these
+commands in the extracted directory.
+Use a Python environment with the dependencies installed for offline use.
+
+```bash
+python -m pip install ./great_outdoors_devkit-0.2.0-py3-none-any.whl
+go-devkit demo --root . --out regenerated
+```
+
+In Colab, select **Run all**. The notebook uses the v0.2.0 release by default.
+To use the bundled files instead, upload the wheel and sample ZIP to the
+runtime working directory before running the cells.
+
+For a damaged cache, replace the ZIP with a verified copy locally or run
+`go-devkit download --task mini --overwrite --out /path/to/data`. A network
+failure leaves the previous archive intact.
+
 ## Installation
 
 ```bash
@@ -23,6 +90,20 @@ pip install "great-outdoors-devkit[all] @ git+https://github.com/maskjp/go-devki
 ```
 
 ## Quickstart CLI
+
+With a Hugging Face bucket sync, point `GO_DATA_ROOT` at the directory containing
+`annotations_v2/`. An empty sync folder leaves existing `annotations/` data
+readable. Once any recognized v2 package is present, all automatic annotation
+lookups use v2. For incomplete syncs, finish the transfer or point the loader
+at the older release explicitly. New downloads go into `annotations_v2/`
+whenever that folder exists. Caption evaluation also discovers the package
+automatically unless you specify `--gt-source`.
+
+The refined thermal preset fetches both the thermal images and the mask overrides.
+Use `go-devkit download --annotation lwir_segmentation_refined` for masks alone.
+For segmentation evaluation, pass `--raw-gt-ids` for released PNG masks. Add
+`--raw-pred-ids` only if predictions also use sparse base IDs. Omit both flags
+when both inputs use contiguous IDs 0–22.
 
 ```bash
 # 1. Inspect sequences, campaigns (2024 vs 2025), and known sensor health notes
@@ -41,9 +122,9 @@ go-devkit export kitti 2025-01-24-09-44-24_newcal -o ./kitti_seq --images
 go-devkit export mcap 2025-01-24-09-44-24_newcal -o ./seq.mcap
 
 # 4. Run official benchmarks
-go-devkit eval seg --pred-dir ./preds --gt-dir ./gt -o seg_report.json
+go-devkit eval seg --pred-dir ./preds --gt-dir ./gt --raw-gt-ids -o seg_report.json
 go-devkit eval odom --pred est_tum.txt --gt gt.txt --align se3 -o odom_report.json
-go-devkit eval caption --pred-json preds.json --gt-source ~/go_dataset/annotations/go_rgb_caption -o cap_report.json
+go-devkit eval caption --pred-json preds.json -o cap_report.json
 go-devkit eval validate odom_report.json
 
 # 5. Launch synchronized 3D visualization in Rerun

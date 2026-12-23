@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from go_devkit.registry import get_annotation, list_annotations
 
 DEFAULT_DATA_ROOT = Path.home() / "go_dataset"
 
@@ -35,6 +36,12 @@ class DataPaths:
 
     @property
     def annotations_dir(self) -> Path:
+        # Ignore an empty sync directory. Select one release for all modalities.
+        v2 = self.root / "annotations_v2"
+        if v2.is_dir():
+            for pkg in list_annotations():
+                if any((v2 / name).exists() for name in self._annotation_names(pkg.key)):
+                    return v2
         return self.root / "annotations"
 
     @property
@@ -80,20 +87,37 @@ class DataPaths:
                 return c
         return None
 
+    @staticmethod
+    def _annotation_names(package_key: str) -> tuple[str, ...]:
+        try:
+            filename = get_annotation(package_key).filename
+        except KeyError:
+            return (package_key,)
+        return (Path(filename).stem, package_key, filename)
+
     def find_annotation_dir(self, package_key: str) -> Path | None:
-        stem_map = {
-            "rgb_segmentation": ["go_rgb_segmentation", "rgb_segmentation", "go_rgb_segmentation.zip"],
-            "rgb_caption": ["go_rgb_caption", "rgb_caption", "go_rgb_caption.zip"],
-            "lwir_segmentation": ["go_lwir_segmentation", "lwir_segmentation", "go_lwir_segmentation.zip"],
-            "lwir_segmentation_refined": [
-                "go_lwir_segmentation_refined",
-                "lwir_segmentation_refined",
-                "go_lwir_segmentation_refined.zip",
-            ],
-        }
-        for name in stem_map.get(package_key, [package_key]):
-            for base in (self.annotations_dir, self.root):
+        primary = self.annotations_dir
+        bases = (primary,) if primary.name == "annotations_v2" else (primary, self.root)
+        for base in bases:
+            for name in self._annotation_names(package_key):
                 cand = base / name
                 if cand.exists():
                     return cand
         return None
+
+    def require_annotation_dir(self, key: str, task: str) -> Path:
+        """Resolve a required package with recovery instructions for interrupted syncs."""
+        found = self.find_annotation_dir(key)
+        if found is not None:
+            return found
+        base = self.annotations_dir
+        detail = ""
+        if base.name == "annotations_v2":
+            detail = (
+                "The v2 sync may be incomplete. Finish syncing or select a different root. "
+                "Files in annotations/ are excluded to keep releases separate. "
+            )
+        raise FileNotFoundError(
+            f"Missing {key} in {base}. {detail}"
+            f'Run `go-devkit download --task {task} --out "{self.root}"` to install it.'
+        )

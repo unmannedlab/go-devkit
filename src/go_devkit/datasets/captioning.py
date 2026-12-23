@@ -34,12 +34,7 @@ class GOCaptionDataset:
             if not src.exists():
                 raise FileNotFoundError(f"Explicit package_dir does not exist: {src}")
         else:
-            src = self.paths.find_annotation_dir("rgb_caption")
-            if src is None:
-                raise FileNotFoundError(
-                    f"Caption package not found under {self.paths.root}. "
-                    "Run `go-devkit download --task caption` or pass `package_dir=...`."
-                )
+            src = self.paths.require_annotation_dir("rgb_caption", "caption")
 
         self.source_path = src
         self.samples: list[CaptionSample] = load_caption_samples(src, split=split)

@@ -1,0 +1,44 @@
+name: Publish GO-Mini
+on:
+  push:
+    tags: ['v0.2.0']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      - name: Test and build the tagged revision
+        run: |
+          uv sync --python 3.12 --extra dev --extra gdrive
+          uv run --no-sync pytest -W error::RuntimeWarning
+          uv build --python 3.12
+          uv run --no-sync python examples/build_starter.py
+          cp samples/go-mini-v2.zip notebooks/01_thermal_labels.ipynb dist/
+          cd dist
+          sha256sum *.whl *.tar.gz *.zip *.ipynb > SHA256SUMS
+      - name: Publish the tested artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "go-devkit v0.2.0 · GO-Mini" \
+            --notes-file - dist/*.whl dist/*.tar.gz dist/*.zip dist/*.ipynb dist/SHA256SUMS <<'NOTES'
+          Explore 12 spring and winter scenes from GO v2, including paired RGB and thermal images, segmentation masks and captions.
+
+          **Start here** — Extract `go-mini-starter-0.2.0.zip` and open `go-demo/index.html` in your browser. The bundle includes the Python wheel, notebook and sample archive.
+
+          [Run in Colab](https://colab.research.google.com/github/maskjp/go-devkit/blob/v0.2.0/notebooks/01_thermal_labels.ipynb) or install the wheel and run `go-devkit demo`. For the data alone, download `go-mini-v2.zip`.
+
+          This version also improves v2 annotation discovery during partial syncs and retrieves the required thermal images with the refined-label preset.
+
+          [GO dataset](https://unmannedlab.org/the-great-outdoors-dataset/) · Data under CC BY-NC-SA 3.0 · Devkit under Apache 2.0
+          NOTES

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from enum import Enum
 from pathlib import Path
-from typing import Optional
+from typing import Annotated, Optional
 
 import typer
 
@@ -169,6 +169,27 @@ def cmd_download(
         )
 
 
+@app.command("demo")
+def cmd_demo(
+    root: Annotated[
+        Path | None, typer.Option(help="Dataset cache (defaults to GO_DATA_ROOT or ~/go_dataset).")
+    ] = None,
+    out: Annotated[
+        Path, typer.Option("-o", "--out", help="Directory for index.html and scores.json.")
+    ] = Path("go-demo"),
+) -> None:
+    """Explore GO-Mini in a browser. Fetches 7.49 MB on first use."""
+    from go_devkit.datasets import GOMini
+    from go_devkit.viz.annotations import write_demo
+
+    existing = any((out / name).exists() for name in ("index.html", "scores.json"))
+    if existing and not (out / ".go-demo").is_file():
+        raise typer.BadParameter("Choose another --out to avoid overwriting existing files.")
+    page = write_demo(GOMini(root), out)
+    typer.echo(f"Open {page.resolve().as_uri()}")
+    typer.echo(f"Per-scene scores: {page.with_name('scores.json')}")
+
+
 @eval_app.command("seg")
 def cmd_eval_seg(
     pred_dir: Path = typer.Option(..., help="Directory containing predicted segmentation masks."),
@@ -228,7 +249,9 @@ def cmd_eval_odom(
 @eval_app.command("caption")
 def cmd_eval_caption(
     pred_json: Path = typer.Option(..., help="JSON mapping `{sample_id: predicted_caption}`."),
-    gt_source: Path = typer.Option(..., help="Path to extracted or zipped GO caption annotations."),
+    gt_source: Annotated[
+        Path | None, typer.Option(help="Caption package (default: auto-detect under GO_DATA_ROOT).")
+    ] = None,
     caption_type: CaptionType = typer.Option(CaptionType.short, help="Caption target: short | long."),
     split: Optional[str] = typer.Option(None, help="Optional split filter (train/val/test)."),
     strict: bool = typer.Option(True, "--strict/--partial", help="Enforce 100% reference ID coverage."),
@@ -237,6 +260,10 @@ def cmd_eval_caption(
 ) -> None:
     """Evaluate predicted off-road captions (sentence BLEU, ROUGE-L, Token-F1, terrain concept F1)."""
     preds = json.loads(pred_json.read_text(encoding="utf-8"))
+    if gt_source is None:
+        from go_devkit.config import DataPaths
+
+        gt_source = DataPaths.resolve().require_annotation_dir("rgb_caption", "caption")
     gt_samples = load_caption_samples(gt_source, split=split)
     refs: dict[str, str] = {}
     for s in gt_samples:
