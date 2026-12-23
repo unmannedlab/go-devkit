@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -164,5 +165,6 @@ def test_installer_self_copy_safety_mcp_confinement_and_cli(tmp_path: Path) -> N
     assert bad_cap.exit_code != 0
 
     # Documented --format flag on export gt-traj is accepted (help check)
-    gt_help = runner.invoke(app, ["export", "gt-traj", "--help"])
-    assert gt_help.exit_code == 0 and "--format" in gt_help.stdout
+    gt_help = runner.invoke(app, ["export", "gt-traj", "--help"], env={"NO_COLOR": "1", "TERM": "dumb"})
+    plain_help = re.sub(r"\x1b\[[0-9;]*m", "", gt_help.stdout)
+    assert gt_help.exit_code == 0 and "--format" in plain_help

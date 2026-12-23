@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -63,9 +64,11 @@ def test_zip_hygiene_rejects_duplicate_members(tmp_path: Path) -> None:
     ann_dir = tmp_path / "annotations"
     ann_dir.mkdir(parents=True)
     zp = ann_dir / "go_rgb_segmentation.zip"
-    with zipfile.ZipFile(zp, "w") as zf:
-        zf.writestr("a.txt", b"hello")
-        zf.writestr("a.txt", b"hello2")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        with zipfile.ZipFile(zp, "w") as zf:
+            zf.writestr("a.txt", b"hello")
+            zf.writestr("a.txt", b"hello2")
     paths = DataPaths.resolve(tmp_path)
     chk = _audit_zip_hygiene(paths, verify_registry_hashes=False)
     assert chk.status == "FAIL"
