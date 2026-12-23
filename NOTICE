@@ -1,4 +1,13 @@
-The Great Outdoors (GO) Dataset & Devkit — Third-Party Notices and Provenance
+The Great Outdoors (GO) Devkit — Licensing & Third-Party Notices
+
+0. Code vs. Dataset Licensing:
+   - The `great-outdoors-devkit` (`go-devkit`) source code in this repository
+     is licensed under the Apache License, Version 2.0 (see `LICENSE`).
+   - The Great Outdoors Dataset itself (raw ROS bags, radar archives, RGB/LWIR
+     images, semantic segmentation masks, captions, and calibration data) is
+     distributed separately under the Creative Commons Attribution-NonCommercial-
+     ShareAlike 3.0 Unported License (CC BY-NC-SA 3.0):
+     https://unmannedlab.github.io/the-great-outdoors-dataset/
 
 1. Semantic Ontology:
    The 23-class off-road semantic taxonomy extends RELLIS-3D

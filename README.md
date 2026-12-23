@@ -3,22 +3,23 @@
 Pure-Python SDK, official benchmark evaluation suite, format exporters, Rerun visualizer, and AI agent tools (Skills + Antigravity Plugin + MCP Server) for **The Great Outdoors (GO) Multimodal Off-Road Dataset**.
 
 - **Website**: https://unmannedlab.github.io/the-great-outdoors-dataset/
+- **Repository**: https://github.com/maskjp/go-devkit
 - **Paper**: *GO: The Great Outdoors Multimodal Dataset* ([arXiv:2501.19274](https://arxiv.org/abs/2501.19274))
 - **Hugging Face Bucket**: `hf://buckets/maskjp/the-great-outdoors-dataset`
 
 ## Installation
 
 ```bash
-# Core SDK (downloader, calibration, ontology, radar decoding, annotations, eval CLI)
-pip install great-outdoors-devkit
+# Core SDK (downloader, calibration, ontology, radar decoding, annotations, eval & audit CLI)
+pip install git+https://github.com/maskjp/go-devkit.git
 
 # Recommended extras
-pip install "great-outdoors-devkit[bag,gdrive]"     # ROS 1 bag reading (no ROS needed) + Google Drive downloads
-pip install "great-outdoors-devkit[torch]"          # PyTorch Dataset adapters
-pip install "great-outdoors-devkit[viz]"            # Rerun 3D multimodal viewer
-pip install "great-outdoors-devkit[mcap]"           # Patched ROS 2 / Foxglove MCAP export
-pip install "great-outdoors-devkit[mcp]"            # Model Context Protocol (MCP) server for AI agents
-pip install "great-outdoors-devkit[all]"            # Everything
+pip install "great-outdoors-devkit[bag,gdrive] @ git+https://github.com/maskjp/go-devkit.git"  # ROS 1 bag reading (no ROS needed) + Google Drive downloads
+pip install "great-outdoors-devkit[torch] @ git+https://github.com/maskjp/go-devkit.git"       # PyTorch Dataset adapters
+pip install "great-outdoors-devkit[viz] @ git+https://github.com/maskjp/go-devkit.git"         # Rerun 3D multimodal viewer
+pip install "great-outdoors-devkit[mcap] @ git+https://github.com/maskjp/go-devkit.git"        # Patched ROS 2 / Foxglove MCAP export
+pip install "great-outdoors-devkit[mcp] @ git+https://github.com/maskjp/go-devkit.git"         # Model Context Protocol (MCP) server for AI agents
+pip install "great-outdoors-devkit[all] @ git+https://github.com/maskjp/go-devkit.git"         # Everything
 ```
 
 ## Quickstart CLI
@@ -83,6 +84,11 @@ for frame in seq.iter_synced(modalities=("lidar", "rgb_left", "lwir", "radar"), 
    go-devkit agent mcp          # runs stdio MCP server
    ```
    Exposed MCP tools: `go_list_sequences`, `go_get_sequence_info`, `go_get_calibration`, `go_get_ontology`, `go_list_annotations`, `go_list_benchmark_tracks`, `go_inspect_local_dataset`, `go_evaluate_odometry`, `go_evaluate_segmentation`, `go_evaluate_captioning`, `go_evaluate_place_recognition`, and `go_validate_report`.
+
+## License
+
+- **Devkit code (`go-devkit`)**: [Apache License 2.0](LICENSE).
+- **The Great Outdoors Dataset files** (ROS bags, radar archives, imagery, masks, captions): [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode) (see [NOTICE](NOTICE)).
 
 ## Citation
 

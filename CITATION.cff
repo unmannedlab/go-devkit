@@ -3,11 +3,12 @@ message: "If you use The Great Outdoors Dataset or go-devkit, please cite our pa
 title: "GO: The Great Outdoors Multimodal Dataset"
 type: dataset
 url: "https://unmannedlab.github.io/the-great-outdoors-dataset/"
+repository-code: "https://github.com/maskjp/go-devkit"
 identifiers:
   - type: other
     value: "arXiv:2501.19274"
     description: "arXiv preprint"
-license: CC-BY-NC-SA-3.0
+license: Apache-2.0
 authors:
   - family-names: Jiang
     given-names: Peng
