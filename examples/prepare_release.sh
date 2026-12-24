@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Run from the checkout after uv build, with the devkit installed in the active environment.
+set -euo pipefail
+version=$(python -c 'from go_devkit import __version__; print(__version__)')
+tag="v$version"
+if [[ -n ${1:-} && $1 != "$tag" ]]; then
+    echo "Requested tag $1 disagrees with package $tag" >&2
+    exit 1
+fi
+
+assets="dist/$tag"
+mkdir "$assets"
+python examples/build_starter.py
+starter="go-mini-starter-$version.zip"
+cp "dist/great_outdoors_devkit-$version-py3-none-any.whl" \
+   "dist/great_outdoors_devkit-$version.tar.gz" "dist/$starter" \
+   samples/go-mini-v2.zip samples/go-calibration-v1.npz \
+   notebooks/01_thermal_labels.ipynb notebooks/02_calibration.ipynb \
+   src/go_devkit/registry/calib_{2024,2025}.yaml "$assets/"
+cd "$assets"
+unzip -tq "$starter"
+unzip -p "$starter" calibration.html > calibration.html
+test -s calibration.html
+for file in *.whl *.ipynb *.npz go-mini-v2.zip; do
+    unzip -p "$starter" "$file" | cmp "$file" -
+done
+for year in 2024 2025; do
+    unzip -p ./*.whl "go_devkit/registry/calib_$year.yaml" | cmp "calib_$year.yaml" -
+done
+sha256sum *.whl *.tar.gz *.zip *.ipynb *.npz *.yaml *.html > SHA256SUMS
+sha256sum -c SHA256SUMS

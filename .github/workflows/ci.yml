@@ -19,12 +19,14 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
       - name: Install dependencies
         run: uv sync --python ${{ matrix.python-version }} --extra dev --extra gdrive
-      - name: Verify the GO-Mini sample is tracked
-        run: git ls-files --error-unmatch samples/go-mini-v2.zip
+      - name: Verify both demo inputs are tracked
+        run: git ls-files --error-unmatch samples/go-mini-v2.zip samples/go-calibration-v1.npz
       - name: Run tests
-        run: uv run --python ${{ matrix.python-version }} pytest -W error::RuntimeWarning
+        run: uv run --no-sync pytest -W error::RuntimeWarning
       - name: Build sdist and wheel
-        run: uv build
+        run: |
+          uv build --python ${{ matrix.python-version }}
+          uv run --no-sync bash examples/prepare_release.sh
       - name: Test source distribution and standalone wheel
         run: |
           set -eu
@@ -32,6 +34,8 @@ jobs:
           tar -xzf dist/*.tar.gz -C "$tmp"
           test -s "$tmp"/great_outdoors_devkit-*/samples/README.md
           cmp samples/go-mini-v2.zip "$tmp"/great_outdoors_devkit-*/samples/go-mini-v2.zip
+          cmp samples/go-calibration-v1.npz "$tmp"/great_outdoors_devkit-*/samples/go-calibration-v1.npz
+          cmp notebooks/02_calibration.ipynb "$tmp"/great_outdoors_devkit-*/notebooks/02_calibration.ipynb
           uv venv --python ${{ matrix.python-version }} "$tmp/wheel"
           uv pip install --python "$tmp/wheel/bin/python" dist/*.whl
           cp samples/go-mini-v2.zip "$tmp/"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -140,6 +140,7 @@ class CameraIntrinsics:
     D: np.ndarray  # (5,) or similar
     P: np.ndarray  # (3, 4)
     frame_id: str
+    R: np.ndarray = field(default_factory=lambda: np.eye(3))  # CameraInfo rectification
 
 
 @dataclass
@@ -185,8 +186,29 @@ class GOSequence:
     ) -> None:
         self.meta = sequence if isinstance(sequence, SequenceMeta) else get_sequence(sequence)
         self.paths = DataPaths.resolve(root)
-        self.calib = calib or Calibration.for_sequence(self.meta.name)
         self.bag_path = Path(bag_path) if bag_path else self.paths.find_bag(self.meta.bag)
+        # A renamed clip has lost its profile provenance. Require an explicit override.
+        if calib is None:
+            filename = self.meta.bag
+            if self.bag_path is not None:
+                filename = self.bag_path.name
+                allowed = {self.meta.bag}
+                if self.meta.newcal_tf:
+                    allowed.add(self.meta.bag.removesuffix("_newcal.bag") + ".bag")
+                if self.meta.bag.startswith("route1_morning_"):
+                    allowed.add("tamu_" + self.meta.bag)
+                if filename not in allowed:
+                    raise ValueError(
+                        f"Cannot match bag {filename!r} to {self.meta.name!r}. "
+                        "For a renamed clip, pass calib=Calibration.for_sequence(original_name)."
+                    )
+            calib = Calibration.for_sequence(filename)
+        if calib.campaign != self.meta.campaign:
+            raise ValueError(
+                f"Calibration campaign {calib.campaign} does not match "
+                f"{self.meta.name} ({self.meta.campaign})."
+            )
+        self.calib = calib
         if radar_path is not None:
             self.radar_path: Path | None = Path(radar_path)
         elif self.meta.radar_archive is not None:
@@ -265,6 +287,7 @@ class GOSequence:
                     K=K,
                     D=D,
                     P=P,
+                    R=np.asarray(msg.R if hasattr(msg, "R") else msg.r, dtype=float).reshape(3, 3),
                     frame_id=str(getattr(msg.header, "frame_id", CAMERA_FRAME_MAP[cam])).lstrip("/"),
                 )
                 if len(found) == len(conns):
@@ -480,10 +503,10 @@ class GOSequence:
 
             if radar_arc is not None:
                 # Radar sweep midpoint in LiDAR clock is t_png + dt_start + 0.5 * sweep_duration
-                mid_offset = (
-                    self.calib.radar_specs.oxford_png_sweep_start_offset_s
-                    + 0.5 * self.calib.radar_specs.sweep_duration_s
-                )
+                specs = self.calib.radar_specs
+                mid_offset = -0.5 * specs.sweep_duration_s
+                if radar_arc.clock != "lidar":
+                    mid_offset += specs.raw_fftdata_header_offset_s
                 r_query = lf.timestamp_s - mid_offset
                 r_idx = radar_arc.find_nearest_index(r_query, max_diff_s=max_sync_diff_s)
                 if r_idx is not None:

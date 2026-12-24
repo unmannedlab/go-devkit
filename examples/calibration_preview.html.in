@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GO · Camera calibration</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6ef;color:#172d2a;font:16px/1.52 system-ui,sans-serif}
+main{max-width:1150px;margin:auto;padding:28px 5% 36px}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #b7c6bc;padding-bottom:13px;font-size:13px;font-weight:650}
+small,header span{font:600 12px/1.6 ui-monospace,monospace;letter-spacing:.065em;text-transform:uppercase}
+h1{font:500 clamp(35px,5vw,57px)/1.08 Georgia,serif;letter-spacing:-.038em;margin:26px 0 10px}
+p{max-width:76ch;margin:0 0 18px}button{font:600 14px/1.4 system-ui;cursor:pointer;border-radius:6px;border:1px solid #a5b5ae;background:transparent;color:inherit;padding:9px 14px}
+button[aria-pressed=true]{background:#154c40;color:white;border-color:#154c40}
+button:hover{box-shadow:0 0 0 2px #90bdaf}button:focus-visible,input:focus-visible{outline:3px solid #cb6030;outline-offset:3px}
+nav,.legend,.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.stage{display:grid;grid-template-columns:1.55fr 1fr;background:#102d2a;color:white;border-radius:12px;overflow:hidden;margin-top:15px}
+figure{margin:0}#compare{cursor:ew-resize;touch-action:pan-y;user-select:none;position:relative;overflow:hidden;--pos:50%;aspect-ratio:550/460}
+#compare img{display:block;pointer-events:none;position:absolute;top:0;width:201.454545%;height:100%}
+#original{left:0}#updated{right:0}#mask{position:absolute;inset:0;clip-path:inset(0 0 0 var(--pos))}
+#divider{position:absolute;inset:0 auto 0 var(--pos);width:2px;background:white;box-shadow:0 0 2px #000}
+.controls{padding:0 14px;font-size:13px;margin:15px 0}.controls input{min-width:65px;flex:1;accent-color:#75e7cb;cursor:ew-resize}
+aside{padding:clamp(18px,2.6vw,38px);align-self:center}aside small{color:#8fdcc6}aside p{color:#eef6f0;margin-top:10px}
+.legend{font-size:14px;gap:10px 18px}.legend span{display:flex;align-items:center;gap:8px}.legend i{width:10px;height:10px;border-radius:50%}
+h2{font:500 30px/1.12 Georgia,serif;letter-spacing:-.02em;margin:31px 0 10px}
+strong{font-weight:650}.pair{width:100%;display:block;border-radius:7px}.labels{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:7px;color:#34594c}
+footer{border-top:1px solid #b7c6bc;margin-top:30px;padding:18px 0 0;font-size:13px;color:#49605a}a{color:#135a4b}
+@media(max-width:760px){.stage{grid-template-columns:1fr}header{flex-wrap:wrap;gap:8px}button{padding:9px}main{padding-top:18px}aside{padding-top:6px}aside p{font-size:15px}}
+</style>
+<main>
+<header>The Great Outdoors &nbsp; / &nbsp; Sensor calibration <span>24 Jan 2025 · 09:44 run</span></header>
+<h1>Which camera pose fits the trees?</h1>
+<p>The vehicle is parked. Both projections use the same image and LiDAR scan. Move the divider across a tree trunk to see how the projected points shift.</p>
+<nav aria-label="Projection view">
+<button data-view="crop" aria-pressed="true">Trunk detail</button>
+<button data-view="rgb" aria-pressed="false">Full RGB</button>
+<button data-view="thermal" aria-pressed="false">Thermal</button>
+</nav>
+<div class="stage">
+<figure>
+<div id="compare">
+<img id="original" alt="Projection using the original camera pose">
+<div id="mask"><img id="updated" alt="Projection using the updated camera pose"></div>
+<div id="divider"></div>
+</div>
+<label class="controls">Original<input type="range" min="0" max="100" value="50" aria-label="Share of image showing original projection">Updated</label>
+</figure>
+<aside>
+<small>Forward distance from LiDAR</small>
+<div class="legend"><span><i style="background:#ffbd37"></i>2–6 m</span><span><i style="background:#21edeb"></i>6–12 m</span><span><i style="background:#b8a1ff"></i>12–40 m</span></div>
+<p id="guide" aria-live="polite"></p>
+<small>Frame timing</small>
+<p>The right header is 0.73 ms later than the left. The left header precedes the scan header by 12.91 ms. Pairing differences alone cannot establish a clock correction.</p>
+</aside>
+</div>
+<h2>Check the stereo pair</h2>
+<p>Each ring marks a matched feature. Across 419 matches, the median distance to the predicted line in the right image fell from <strong>10.51 px to 0.83 px</strong> with the updated stereo pose. This result describes one image pair.</p>
+<div class="labels"><small>Left camera</small><small>Right camera</small></div>
+<img class="pair" alt="Four stereo matches marked by corresponding colored rings" src="@stereo@">
+<h2>Find the same 3D point in two cameras</h2>
+<p>Each color marks one LiDAR return projected into both cameras with the updated poses. These are predictions. The thermal camera has a different viewpoint, and its physical accuracy remains uncertain.</p>
+<div class="labels"><small>Left RGB</small><small>Thermal</small></div>
+<img class="pair" alt="RGB and thermal views with corresponding projected LiDAR points" src="@transfer@">
+<footer>
+Run <b>02_calibration.ipynb</b> to inspect the matrices and repeat the comparison. The source is <b>2025-01-24-09-44-24.bag</b> at about 379 s. Select the calibration by exact filename, including any <b>_newcal</b> suffix.<br>
+Peng Jiang et al. · <a href="https://unmannedlab.org/the-great-outdoors-dataset/">The Great Outdoors</a> · Texas A&amp;M University and DEVCOM Army Research Laboratory · Images, data and overlays under <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a> · Code under Apache 2.0
+</footer>
+</main>
+<script>
+const views={
+ crop:['@crop@',460,'Watch the gold points along the edges of the foreground trunks. Colors identify the same range bands in both projections.'],
+ rgb:['@rgb@',412,'Across 19,941 points inside both RGB projections, the median image displacement is 15.2 pixels. The colors stay fixed as the pose changes.'],
+ thermal:['@thermal@',440,'These points use the thermal camera’s own projection matrix. To reveal more of the image, only even-numbered visible point indices are shown.']
+};
+const compare=document.querySelector('#compare'), slider=document.querySelector('input');
+function choose(button){
+ const [src,h,guide]=views[button.dataset.view];
+ compare.style.aspectRatio='550 / '+h;
+ compare.querySelectorAll('img').forEach(el=>el.src=src);
+ document.querySelector('#guide').textContent=guide;
+ document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>choose(b));
+slider.oninput=()=>compare.style.setProperty('--pos',slider.value+'%');
+function move(e){
+ const rect=compare.getBoundingClientRect();
+ slider.value=100*(e.clientX-rect.left)/rect.width;
+ slider.oninput();
+}
+compare.onpointerdown=e=>{compare.setPointerCapture(e.pointerId);move(e)};
+compare.onpointermove=e=>{if(compare.hasPointerCapture(e.pointerId))move(e)};
+choose(document.querySelector('button'));
+</script>
+</html>

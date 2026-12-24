@@ -207,35 +207,67 @@ class RadarArchive:
                 "explicitly to avoid applying the wrong campaign calibration."
             )
 
+        if self.meta is not None and self.calib.campaign != self.meta.campaign:
+            raise ValueError("Radar calibration campaign does not match the selected sequence")
         self._is_dir = self.source.is_dir()
         self._allow_unsynced = allow_unsynced
-        self.clock = "radar"
-        self._in_lidar_clock = False
-        if self._is_dir:
-            for meta_cand in (self.source / "metadata.json", self.source.parent / "metadata.json"):
-                if meta_cand.is_file():
-                    try:
-                        mdata = json.loads(meta_cand.read_text(encoding="utf-8"))
-                        if mdata.get("lidar_offset_already_applied") is True or mdata.get("clock") == "lidar":
-                            self.clock = "lidar"
-                            self._in_lidar_clock = True
-                            break
-                    except (OSError, json.JSONDecodeError):
-                        pass
-
         self._sync_table: RadarSyncTable | None = None
-        if (
-            apply_sync
-            and not self._in_lidar_clock
-            and self.meta is not None
-            and self.meta.radar_sync_csv_path is not None
-        ):
-            self._sync_table = RadarSyncTable.from_csv(self.meta.radar_sync_csv_path)
-
-        # Sorted index: list of (synced_timestamp_s, entry_ref, entry_name, was_synced)
         self._entries: list[tuple[float, Path | tarfile.TarInfo, str, bool]] = []
         self._tar: tarfile.TarFile | None = None
-        self._index_entries()
+        try:
+            if not self._is_dir:
+                # Keep the archive open for lazy scan decoding. close() owns it.
+                self._tar = tarfile.open(self.source, "r:*")  # noqa: SIM115
+            self.clock = self._read_clock()
+            self._in_lidar_clock = self.clock == "lidar"
+            if (
+                apply_sync
+                and not self._in_lidar_clock
+                and self.meta is not None
+                and self.meta.radar_sync_csv_path is not None
+            ):
+                self._sync_table = RadarSyncTable.from_csv(self.meta.radar_sync_csv_path)
+            self._index_entries()
+        except BaseException:
+            self.close()
+            raise
+
+    def _read_clock(self) -> str:
+        """Honor clock sidecars before deciding whether to apply a drift CSV."""
+        records = []
+        if self._tar is None:
+            for folder in (self.source, self.source.parent):
+                sidecar = folder / "metadata.json"
+                if sidecar.is_file():
+                    records.append(json.loads(sidecar.read_text(encoding="utf-8")))
+                    break
+        else:
+            for member in self._tar.getmembers():
+                if Path(member.name).name != "metadata.json":
+                    continue
+                if not member.isfile() or member.size > 1024 * 1024:
+                    raise ValueError(f"Invalid radar metadata in {self.source}")
+                stream = self._tar.extractfile(member)
+                if stream is None:
+                    raise ValueError(f"Unreadable radar metadata in {self.source}")
+                with stream:
+                    records.append(json.load(stream))
+        clocks = set()
+        for record in records:
+            if not isinstance(record, dict):
+                raise TypeError("Expected a JSON object for radar metadata")
+            if "clock" in record:
+                if record["clock"] not in ("radar", "lidar"):
+                    raise ValueError("Unknown radar clock")
+                clocks.add(record["clock"])
+            if "lidar_offset_already_applied" in record:
+                applied = record["lidar_offset_already_applied"]
+                if not isinstance(applied, bool):
+                    raise ValueError("Invalid radar clock flag")
+                clocks.add("lidar" if applied else "radar")
+        if len(clocks) > 1:
+            raise ValueError(f"Conflicting radar clocks in {self.source}")
+        return next(iter(clocks), "radar")
 
     def _index_entries(self) -> None:
         raw_items: list[tuple[int, float, Path | tarfile.TarInfo, str]] = []
@@ -245,7 +277,7 @@ class RadarArchive:
                 if ts is not None:
                     raw_items.append((int(round(ts * 1e6)), ts, p, p.name))
         else:
-            self._tar = tarfile.open(self.source, "r:*")
+            assert self._tar is not None
             for m in self._tar.getmembers():
                 if not m.isfile() or not m.name.lower().endswith(".png"):
                     continue

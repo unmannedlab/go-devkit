@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +10,7 @@ import numpy as np
 from PIL import Image
 from tqdm import tqdm
 
+from go_devkit.export._staging import staged_export
 from go_devkit.io.bag import GOSequence
 
 
@@ -39,27 +39,32 @@ def export_oxford_radar_sequence(
     if clock_l not in ("radar", "lidar"):
         raise ValueError(f"clock must be 'radar' or 'lidar', got '{clock}'.")
 
-    out = Path(out_dir)
-    if out.exists() and any(out.iterdir()):
-        if not overwrite:
-            raise FileExistsError(
-                f"Output directory '{out}' is not empty. Pass `overwrite=True` to replace managed outputs."
-            )
-        for sub in ("radar", "gt", "radar.timestamps", "metadata.json"):
-            p = out / sub
-            if p.is_dir():
-                shutil.rmtree(p)
-            elif p.is_file():
-                p.unlink()
+    inputs = [seq.bag_path] if seq.bag_path is not None else []
+    if seq.radar_path is not None:
+        inputs.append(seq.radar_path)
+        if seq.radar_path.is_dir():
+            # The reader can consult either sidecar, even if it does not yet exist.
+            inputs.append(seq.radar_path.parent / "metadata.json")
+    with (
+        staged_export(
+            Path(out_dir),
+            layout="oxford",
+            inputs=inputs,
+            overwrite=overwrite,
+        ) as out,
+        seq.open_radar(apply_sync=True) as arc,
+    ):
+        gt = None
+        if include_gt and seq.bag_path is not None and seq.bag_path.is_file():
+            gt = seq.load_rtk_gt_trajectory()
 
-    radar_dir = out / "radar"
-    radar_dir.mkdir(parents=True, exist_ok=True)
+        radar_dir = out / "radar"
+        radar_dir.mkdir(parents=True, exist_ok=True)
 
-    timestamps_lines: list[str] = []
-    exported = 0
-    specs = seq.calib.radar_specs
+        timestamps_lines: list[str] = []
+        exported = 0
+        specs = seq.calib.radar_specs
 
-    with seq.open_radar(apply_sync=True) as arc:
         total = min(len(arc), max_scans) if max_scans else len(arc)
         for scan in tqdm(
             arc.iter_scans(stride=stride), total=total, desc=f"Oxford export ({seq.meta.name})"
@@ -74,7 +79,11 @@ def export_oxford_radar_sequence(
                 row_ts_us = np.round(row_ts_s * 1e6).astype("<u8")
                 file_stamp_us = int(row_ts_us[-1])
             else:
-                file_stamp_us = int(round(scan.timestamp_s * 1e6))
+                # An Oxford export can itself be a LiDAR-clock input.
+                end_s = scan.timestamp_s
+                if scan.in_lidar_clock:
+                    end_s -= specs.raw_fftdata_header_offset_s
+                file_stamp_us = round(end_s * 1e6)
                 row_ts_us = np.round(
                     file_stamp_us
                     - specs.sweep_duration_s * 1e6
@@ -89,39 +98,50 @@ def export_oxford_radar_sequence(
                 if specs.azimuth_convention.lower() == "cw"
                 else scan.azimuths_rad
             )
-            ticks = np.round((az_raw / (2.0 * np.pi)) * specs.encoder_size).astype("<u2") % specs.encoder_size
+            ticks = (
+                np.round((az_raw / (2.0 * np.pi)) * specs.encoder_size).astype("<u2")
+                % specs.encoder_size
+            )
             img[:, 8:10] = np.frombuffer(ticks.tobytes(), dtype=np.uint8).reshape(n_az, 2)
 
             # Preserve exact per-azimuth valid flag (column 10: 255 = valid, 0 = missing packet)
-            valid_az = scan.valid_azimuths if scan.valid_azimuths is not None else np.ones(n_az, dtype=bool)
+            valid_az = (
+                scan.valid_azimuths
+                if scan.valid_azimuths is not None
+                else np.ones(n_az, dtype=bool)
+            )
             img[:, 10] = np.where(valid_az, 255, 0).astype(np.uint8)
-            img[:, specs.oxford_header_cols :] = np.clip(np.round(scan.polar), 0, 255).astype(np.uint8)
+            img[:, specs.oxford_header_cols :] = np.clip(np.round(scan.polar), 0, 255).astype(
+                np.uint8
+            )
 
-            Image.fromarray(img, mode="L").save(radar_dir / f"{file_stamp_us}.png", compress_level=1)
+            Image.fromarray(img, mode="L").save(
+                radar_dir / f"{file_stamp_us}.png", compress_level=1
+            )
             timestamps_lines.append(f"{file_stamp_us} 1\n")
             exported += 1
 
-    (out / "radar.timestamps").write_text("".join(timestamps_lines), encoding="utf-8")
+        (out / "radar.timestamps").write_text("".join(timestamps_lines), encoding="utf-8")
 
-    gt_written = False
-    ref_lla = None
-    if include_gt and seq.bag_path is not None and seq.bag_path.is_file():
-        gt_traj, ref_lla = seq.load_rtk_gt_trajectory()
-        gt_dir = out / "gt"
-        gt_dir.mkdir(parents=True, exist_ok=True)
-        gt_traj.to_tum(gt_dir / "rtk_lidar_gt_tum.txt")
-        gt_written = True
+        gt_written = False
+        ref_lla = None
+        if gt is not None:
+            gt_traj, ref_lla = gt
+            gt_dir = out / "gt"
+            gt_dir.mkdir(parents=True, exist_ok=True)
+            gt_traj.to_tum(gt_dir / "rtk_lidar_gt_tum.txt")
+            gt_written = True
 
-    meta = {
-        "sequence": seq.meta.name,
-        "campaign": seq.meta.campaign,
-        "known_issues": list(seq.meta.known_issues),
-        "clock": clock_l,
-        "lidar_offset_already_applied": clock_l == "lidar",
-        "exported_scans": exported,
-        "gt_exported": gt_written,
-        "ref_lla": list(ref_lla) if ref_lla is not None else None,
-        "calibration": seq.calib.summary_dict(),
-    }
-    (out / "metadata.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    return meta
+        meta = {
+            "sequence": seq.meta.name,
+            "campaign": seq.meta.campaign,
+            "known_issues": list(seq.meta.known_issues),
+            "clock": clock_l,
+            "lidar_offset_already_applied": clock_l == "lidar",
+            "exported_scans": exported,
+            "gt_exported": gt_written,
+            "ref_lla": list(ref_lla) if ref_lla is not None else None,
+            "calibration": seq.calib.summary_dict(),
+        }
+        (out / "metadata.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        return meta

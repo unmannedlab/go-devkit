@@ -13,7 +13,7 @@ See what changes when a person corrects projected thermal labels. The gallery
 compares RGB, thermal images, semantic masks and captions across **12 training
 scenes** from spring and winter. It runs on a CPU without ROS, a GPU or an API key.
 
-[Download the starter bundle](https://github.com/maskjp/go-devkit/releases/download/v0.2.0/go-mini-starter-0.2.0.zip) · [Open in Colab](https://colab.research.google.com/github/maskjp/go-devkit/blob/v0.2.0/notebooks/01_thermal_labels.ipynb)
+[Download the starter bundle](https://github.com/maskjp/go-devkit/releases/download/v0.3.0/go-mini-starter-0.3.0.zip) · [Open in Colab](https://colab.research.google.com/github/maskjp/go-devkit/blob/v0.3.0/notebooks/01_thermal_labels.ipynb)
 
 From this checkout, use Python 3.10 or newer in a virtual environment.
 
@@ -28,7 +28,7 @@ of 327,680 valid pixels changed (7.32%)** and **0.586917 mean IoU** in
 `go-demo/scores.json`. These numbers measure agreement between annotations on
 one selected frame. Model evaluation uses the full official splits.
 
-Explore the [notebook](https://github.com/maskjp/go-devkit/blob/v0.2.0/notebooks/01_thermal_labels.ipynb)
+Explore the [notebook](https://github.com/maskjp/go-devkit/blob/v0.3.0/notebooks/01_thermal_labels.ipynb)
 in `notebooks/01_thermal_labels.ipynb` or run this example.
 
 ```python
@@ -41,18 +41,31 @@ print(sample["short_caption"])
 print(compare_masks(sample["projected"], sample["refined"]))
 ```
 
-The [7.49 MB archive](https://raw.githubusercontent.com/maskjp/go-devkit/v0.2.0/samples/go-mini-v2.zip) is separate from the Python wheel.
+The [7.49 MB archive](https://raw.githubusercontent.com/maskjp/go-devkit/v0.3.0/samples/go-mini-v2.zip) is separate from the Python wheel.
 An editable checkout uses its local copy. Otherwise the devkit looks for
 `go-mini-v2.zip` under `$GO_DATA_ROOT` (default `~/go_dataset`) and downloads
-the SHA-256 verified sample from the `v0.2.0` GitHub release if missing.
+the SHA-256 verified sample from the `v0.3.0` GitHub tag if missing.
 The checkout and source distribution include the archive in `samples/`. To use
 an offline wheel, put the ZIP in the data root first. You can also prefetch with `go-devkit download --task mini`.
 Mini is extracted into its own directory, separate from full training data.
 
 For a custom cache and output directory, run
 `go-devkit demo --root ./data --out ./gallery`. Re-running it refreshes the generated
-gallery and scores. The [sample notes](https://github.com/maskjp/go-devkit/blob/v0.2.0/samples/README.md) cover licensing,
+gallery and scores. The [sample notes](https://github.com/maskjp/go-devkit/blob/v0.3.0/samples/README.md) cover licensing,
 selection, integrity and rebuilding.
+
+### Check a camera calibration
+
+Open **calibration.html** in the extracted starter to move a divider between
+the original and updated LiDAR projections. Switch between a tree trunk,
+the full RGB scene and thermal imagery. The example runs offline in a browser.
+
+To repeat the measurements, run [02_calibration.ipynb](notebooks/02_calibration.ipynb)
+with the devkit installed in your Jupyter kernel. The 8.35 MB sample includes
+three camera images, 25,356 LiDAR points and 419 stereo matches. For this
+stationary pair the updated profile reduces median epipolar error from 10.51
+to 0.83 pixels. Thermal accuracy requires a separate check. See the
+[sample notes](samples/README.md#calibration-example) for provenance and rebuilding.
 
 ### Local starter bundle
 
@@ -62,11 +75,11 @@ commands in the extracted directory.
 Use a Python environment with the dependencies installed for offline use.
 
 ```bash
-python -m pip install ./great_outdoors_devkit-0.2.0-py3-none-any.whl
+python -m pip install ./great_outdoors_devkit-0.3.0-py3-none-any.whl
 go-devkit demo --root . --out regenerated
 ```
 
-In Colab, select **Run all**. The notebook uses the v0.2.0 release by default.
+In Colab, select **Run all**. The thermal notebook uses the v0.3.0 release by default.
 To use the bundled files instead, upload the wheel and sample ZIP to the
 runtime working directory before running the cells.
 
@@ -131,15 +144,60 @@ go-devkit eval validate odom_report.json
 go-devkit viz 2025-01-24-09-44-24_newcal --start 60 --duration 60
 ```
 
+## Upgrading to 0.3.0
+
+See the [release notes](RELEASE.md) for the migration steps and offline examples.
+
+The January YAML uses schema 2. Install this checkout with
+`python -m pip install -e .` or use the 0.3.0 wheel. Refresh a dataset root
+with `go-devkit download --task calibrations --out /path/to/data`.
+The exact winter YAML from v0.2.0 upgrades automatically. Other local changes
+and symlinks are preserved with a warning unless you pass `--overwrite`.
+
+Use separate output directories for KITTI and Oxford. Both formats write
+`metadata.json`, so even `--overwrite` refuses to mix them. If an earlier export
+mixed both formats, regenerate each from the original inputs in a fresh directory.
+Allow space on the destination filesystem for the old and new exports together.
+On a mounted drive with a `lost+found` directory, choose an empty subdirectory
+to avoid needing `--overwrite`.
+When archiving a LiDAR-clock Oxford export, include its `metadata.json`
+alongside the `radar/` directory.
+Missing clock metadata defaults to the historical radar clock.
+
 ## Python SDK
 
-```python
-from go_devkit import Calibration, GOSequence, Ontology, deskew_radar_to_lidar
+January 2025 has four recorded static transform profiles. Use `seq.calib` for
+a local recording. The loader distinguishes the original filename from its
+`_newcal` rewrite. For metadata-only use, pass the exact filename to
+`Calibration.for_sequence` or `Calibration.from_yaml(path, bag_name=...)`.
+The campaign-only loader exposes the common LiDAR-relative GPS and radar fits.
+Its two sensor-plate quantities are `None` until a recording is selected.
 
-calib = Calibration.for_sequence("2025-01-24-09-44-24_newcal")
-T_cam_lidar = calib.get_transform("lester/stereo_left_link", "lester/ouster_center_link")
+For renamed clips, supply the source recording explicitly with
+`GOSequence(name, bag_path=clip, calib=Calibration.for_sequence(source_filename))`.
+KITTI exports use each camera's own P with its corresponding LiDAR transform
+(`P2` and `Tr`, `P3` and `Tr_right`, `P_lwir` and `Tr_lwir`). The sampled
+rectification rotations are identity. P3 alone has no stereo baseline.
+KITTI `poses.txt` contains LiDAR poses relative to the first LiDAR frame by
+default. With `rebase_to_first=False`, the poses are in ENU. Do not apply
+`Tr` to these poses. Check `pose_frame` in `metadata.json`.
+For the recorded Ouster caveat see `calib.summary_dict()["geometry_note"]`.
+
+Check `calib.tf_profile` and `calib.tf_provisional`. All five January 24
+`_newcal` bags match the same ten published static transforms. The two late
+January 23 runs record a different Ouster origin. These profiles reproduce
+recorded metadata, with no claim of centimeter accuracy. Version 0.2.0 exports
+used one January profile. Regenerate affected camera projections with this loader.
+
+```python
+from go_devkit import GOSequence, deskew_radar_to_lidar
+from go_devkit.geometry import T_OPTICAL_FROM_FLU
 
 seq = GOSequence("2025-01-24-09-44-24_newcal", root="~/go_dataset")
+calib = seq.calib
+T_optical_from_lidar = T_OPTICAL_FROM_FLU @ calib.get_transform(
+    "lester/stereo_left_link", calib.reference_frame
+)
 gt_traj, ref_lla = seq.load_rtk_gt_trajectory()
 
 for frame in seq.iter_synced(modalities=("lidar", "rgb_left", "lwir", "radar"), stride=5):

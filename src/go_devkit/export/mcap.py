@@ -29,6 +29,7 @@ def _ns_to_foxglove_ts(ts_ns: int) -> dict[str, int]:
 
 def _build_foxglove_frame_transforms(seq: GOSequence, ts_ns: int) -> dict[str, Any]:
     """Build standard `foxglove.FrameTransforms` message containing all calibrated static TFs."""
+    seq.calib.require_resolved()
     ts = _ns_to_foxglove_ts(ts_ns)
     transforms: list[dict[str, Any]] = []
 
@@ -82,7 +83,7 @@ def _build_foxglove_frame_transforms(seq: GOSequence, ts_ns: int) -> dict[str, A
             {
                 "timestamp": ts,
                 "parent_frame_id": cam_link,
-                "child_frame_id": f"{cam_link}_optical_frame",
+                "child_frame_id": f"{cam_link.removesuffix('_link')}_optical_frame",
                 "translation": {"x": 0.0, "y": 0.0, "z": 0.0},
                 "rotation": {
                     "x": float(q_opt[0]),
@@ -117,6 +118,7 @@ def export_patched_mcap(
     Stages writes to a temporary sibling file and atomically replaces `out_mcap`.
     Requires `pip install 'great-outdoors-devkit[mcap]'`.
     """
+    seq.calib.require_resolved()
     try:
         from mcap.writer import Writer as McapWriter
     except ImportError as exc:
@@ -141,10 +143,8 @@ def export_patched_mcap(
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     cam_topics = {
-        TOPIC_MAP["rgb_left"]: ("rgb_left", f"{CAMERA_FRAME_MAP['rgb_left']}_optical_frame"),
-        TOPIC_MAP["rgb_right"]: ("rgb_right", f"{CAMERA_FRAME_MAP['rgb_right']}_optical_frame"),
-        TOPIC_MAP["rgb_rear"]: ("rgb_rear", f"{CAMERA_FRAME_MAP['rgb_rear']}_optical_frame"),
-        TOPIC_MAP["lwir"]: ("lwir", f"{CAMERA_FRAME_MAP['lwir']}_optical_frame"),
+        TOPIC_MAP[key]: (key, f"{link.removesuffix('_link')}_optical_frame")
+        for key, link in CAMERA_FRAME_MAP.items()
     }
     default_topics = {
         TOPIC_MAP["gps"],

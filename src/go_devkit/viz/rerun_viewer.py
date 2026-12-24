@@ -85,7 +85,7 @@ def visualize_sequence_rerun(
                 rr.log(
                     f"world/ego/cameras/{cam}",
                     rr.Pinhole(
-                        image_from_camera=ci.K.astype(np.float32),
+                        image_from_camera=ci.P[:, :3].astype(np.float32),
                         resolution=[ci.width, ci.height],
                     ),
                     static=True,

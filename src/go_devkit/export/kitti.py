@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -11,23 +10,10 @@ import numpy as np
 from PIL import Image
 from tqdm import tqdm
 
+from go_devkit.export._staging import staged_export
 from go_devkit.geometry import T_OPTICAL_FROM_FLU
-from go_devkit.io.bag import CAMERA_FRAME_MAP, GOSequence
-
-
-def _prepare_output_dir(out: Path, *, overwrite: bool, managed_subdirs: tuple[str, ...]) -> None:
-    if out.exists() and any(out.iterdir()):
-        if not overwrite:
-            raise FileExistsError(
-                f"Output directory '{out}' is not empty. Pass `overwrite=True` to replace managed outputs."
-            )
-        for sub in managed_subdirs:
-            p = out / sub
-            if p.is_dir():
-                shutil.rmtree(p)
-            elif p.is_file():
-                p.unlink()
-    out.mkdir(parents=True, exist_ok=True)
+from go_devkit.io.bag import CAMERA_FRAME_MAP, CameraIntrinsics, GOSequence
+from go_devkit.io.trajectory import Trajectory
 
 
 def export_kitti_sequence(
@@ -42,34 +28,61 @@ def export_kitti_sequence(
     overwrite: bool = False,
 ) -> dict[str, Any]:
     """Export LiDAR `.bin` scans, timestamps, `calib.txt`, and RTK-GPS GT poses in KITTI layout."""
-    out = Path(out_dir)
-    _prepare_output_dir(
-        out,
+    seq.calib.require_resolved()
+    bag = seq.require_bag()
+    with staged_export(
+        Path(out_dir),
         overwrite=overwrite,
-        managed_subdirs=(
-            "velodyne",
-            "image_2",
-            "lwir",
-            "times.txt",
-            "timestamps_epoch.txt",
-            "poses.txt",
-            "poses_enu.txt",
-            "gt_rtk_tum.txt",
-            "calib.txt",
-            "associations.json",
-            "metadata.json",
-        ),
-    )
+        inputs=[bag],
+        layout="kitti",
+    ) as out:
+        intrinsics = seq.read_camera_intrinsics()
+        for key in ("rgb_left", "rgb_right", "lwir"):
+            if key in intrinsics:
+                info = intrinsics[key]
+                if not np.allclose(info.R, np.eye(3)) or not np.allclose(info.P[:, 3], 0):
+                    raise ValueError(f"{key}: KITTI export requires identity R and zero P[:, 3]")
+        camera_transforms = {
+            cam: T_OPTICAL_FROM_FLU @ seq.calib.get_transform(link, seq.calib.reference_frame)
+            for cam, link in CAMERA_FRAME_MAP.items()
+            if cam == "rgb_left" or cam in intrinsics
+        }
+        gt_traj, ref_lla = seq.load_rtk_gt_trajectory()
+        return _write_kitti(
+            seq,
+            out,
+            gt_traj,
+            ref_lla,
+            intrinsics,
+            camera_transforms,
+            start_offset_s,
+            duration_s,
+            stride,
+            include_images,
+            rebase_to_first,
+        )
 
+
+def _write_kitti(
+    seq: GOSequence,
+    out: Path,
+    gt_traj: Trajectory,
+    ref_lla: tuple[float, float, float],
+    intrinsics: dict[str, CameraIntrinsics],
+    camera_transforms: dict[str, np.ndarray],
+    start_offset_s: float,
+    duration_s: float | None,
+    stride: int,
+    include_images: bool,
+    rebase_to_first: bool,
+) -> dict[str, Any]:
     velodyne_dir = out / "velodyne"
     velodyne_dir.mkdir(parents=True, exist_ok=True)
     if include_images:
         (out / "image_2").mkdir(parents=True, exist_ok=True)
         (out / "lwir").mkdir(parents=True, exist_ok=True)
 
-    gt_traj, ref_lla = seq.load_rtk_gt_trajectory()
     gt_traj.to_tum(out / "gt_rtk_tum.txt")
-    intrinsics = seq.read_camera_intrinsics()
 
     modalities = ("lidar", "rgb_left", "lwir") if include_images else ("lidar",)
     frame_times: list[float] = []
@@ -154,15 +167,19 @@ def export_kitti_sequence(
         if cam_key in intrinsics:
             P = intrinsics[cam_key].P.reshape(-1)
             calib_lines.append(f"{kitti_key}: " + " ".join(f"{v:.8e}" for v in P))
-    T_cam_link_lidar = seq.calib.get_transform(CAMERA_FRAME_MAP["rgb_left"], seq.calib.reference_frame)
-    # KITTI Tr maps LiDAR points into optical RDF camera coordinates (X right, Y down, Z forward)
-    T_cam_opt_lidar = T_OPTICAL_FROM_FLU @ T_cam_link_lidar
-    calib_lines.append("Tr: " + " ".join(f"{v:.8e}" for v in T_cam_opt_lidar[:3, :].reshape(-1)))
+    # Each P is camera-local. The recorded images have no stereo baseline in P3.
+    for key, cam in (("Tr", "rgb_left"), ("Tr_right", "rgb_right"), ("Tr_lwir", "lwir")):
+        if cam in camera_transforms:
+            values = camera_transforms[cam][:3].reshape(-1)
+            calib_lines.append(f"{key}: " + " ".join(f"{v:.8e}" for v in values))
     calib_lines.append(
-        "Tr_lidar_radar: " + " ".join(f"{v:.8e}" for v in seq.calib.T_lidar_radar[:3, :].reshape(-1))
+        "Tr_lidar_radar: "
+        + " ".join(f"{v:.8e}" for v in seq.calib.T_lidar_radar[:3, :].reshape(-1))
     )
     (out / "calib.txt").write_text("\n".join(calib_lines) + "\n", encoding="utf-8")
-    (out / "associations.json").write_text(json.dumps(associations, indent=2) + "\n", encoding="utf-8")
+    (out / "associations.json").write_text(
+        json.dumps(associations, indent=2) + "\n", encoding="utf-8"
+    )
 
     meta_out = {
         "sequence": seq.meta.name,

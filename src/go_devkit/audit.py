@@ -980,11 +980,21 @@ def _audit_calibrations_and_website(website_root: Path | None) -> list[AuditChec
         if not np.allclose(R_q, T[:3, :3], atol=1e-4):
             cal_errors.append(f"calib_{camp}: quaternion vs matrix_4x4 mismatch")
 
-        # Verify redundant composition: T_sensor_plate_radar == T_sensor_plate_lidar @ T_lidar_radar
-        T_sp_lidar = c.get_transform("lester/sensor_plate_link", c.reference_frame)
-        T_comp = T_sp_lidar @ T
-        if not np.allclose(T_comp[:3, 3], c.T_sensor_plate_radar[:3, 3], atol=1e-3):
-            cal_errors.append(f"calib_{camp}: T_sensor_plate_radar translation composition mismatch > 1mm")
+        # Check the resolved plate pose, including the two late Jan 23 recordings.
+        for seq in list_sequences(campaign=camp):
+            try:
+                active = Calibration.for_sequence(seq.name)
+                plate = active.get_transform("lester/sensor_plate_link", active.reference_frame)
+                if not np.allclose(plate @ T, active.T_sensor_plate_radar, atol=1e-5):
+                    cal_errors.append(f"{seq.name}: radar plate composition mismatch")
+                gps = active.rtk_gps
+                xyz = plate[:3, :3] @ gps.lever_arm_in_lidar_xyz_m + plate[:3, 3]
+                if not np.allclose(xyz, gps.lever_arm_in_sensor_plate_xyz_m, atol=1e-5):
+                    cal_errors.append(f"{seq.name}: GPS plate composition mismatch")
+                for camera in ("stereo_left", "stereo_right", "rear_center", "lwir_front"):
+                    active.get_transform(f"lester/{camera}_link", active.reference_frame)
+            except (ValueError, KeyError, RuntimeError) as exc:
+                cal_errors.append(f"{seq.name}: {exc}")
 
         if website_root is not None:
             site_cal = website_root / "calibration" / f"calib_{camp}.yaml"

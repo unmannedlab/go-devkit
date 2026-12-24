@@ -10,6 +10,7 @@ import shlex
 import shutil
 import tempfile
 import urllib.request
+import warnings
 import zipfile
 from pathlib import Path
 from typing import Iterable
@@ -250,15 +251,37 @@ def extract_zip(
     return target_dir
 
 
+# Only migrate the byte-identical single-profile YAML shipped with v0.2.0.
+_LEGACY_WINTER_SHA256 = "5c40779b55836dbd20b14ea7167a4264bc3bdcb3fb753f501cf336a23373621f"
+
+
 def sync_bundled_calibrations(paths: DataPaths, *, overwrite: bool = False) -> list[Path]:
     """Copy bundled calibration YAMLs and radar sync CSVs into `$GO_DATA_ROOT/calibration/`."""
     paths.calibration_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     for fname in ("calib_2024.yaml", "calib_2025.yaml"):
         dst = paths.calibration_dir / fname
-        if overwrite or not dst.exists():
-            shutil.copy2(REGISTRY_DIR / fname, dst)
-            written.append(dst)
+        src = REGISTRY_DIR / fname
+        if not overwrite and (dst.exists() or dst.is_symlink()):
+            if dst.is_file() and dst.read_bytes() == src.read_bytes():
+                continue
+            if (
+                fname != "calib_2025.yaml"
+                or dst.is_symlink()
+                or not dst.is_file()
+                or _sha256_file(dst) != _LEGACY_WINTER_SHA256
+            ):
+                warnings.warn(
+                    f"Preserved local calibration {dst} because it differs from the bundled file. "
+                    "Back it up before running download --task calibrations --overwrite.",
+                    stacklevel=2,
+                )
+                continue
+        with tempfile.TemporaryDirectory(dir=paths.calibration_dir) as directory:
+            staged = Path(directory) / fname
+            shutil.copy2(src, staged)
+            staged.replace(dst)
+        written.append(dst)
 
     sync_dst = paths.calibration_dir / "radar_timestamp_sync"
     sync_dst.mkdir(parents=True, exist_ok=True)
@@ -350,7 +373,7 @@ def _clean_winter_sequences() -> list[str]:
 MINI_FILENAME = "go-mini-v2.zip"
 MINI_SHA256 = "d708cbe9b5e0c98ee99ea3093560349d5323fe9c36956d1f05001919a0e8216b"
 MINI_SIZE = 7_489_093
-MINI_URL = f"https://raw.githubusercontent.com/maskjp/go-devkit/v0.2.0/samples/{MINI_FILENAME}"
+MINI_URL = f"https://raw.githubusercontent.com/maskjp/go-devkit/v0.3.0/samples/{MINI_FILENAME}"
 MINI_CHECKOUT = Path(__file__).resolve().parents[2] / "samples" / MINI_FILENAME
 
 
