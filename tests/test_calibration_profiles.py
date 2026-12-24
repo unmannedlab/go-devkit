@@ -1,15 +1,26 @@
 """Regression checks for the recorded January static transforms."""
 
+import hashlib
+
 import numpy as np
 import pytest
 import yaml
 
 from go_devkit import Calibration, GOSequence
 from go_devkit.geometry import T_OPTICAL_FROM_FLU
-from go_devkit.registry import REGISTRY_DIR, list_sequences
+from go_devkit.registry import REGISTRY_DIR, list_calibration_assets, list_sequences
 
 PUBLIC = "2025-01-24-09-44-24_newcal"
 ORIGINAL = "2025-01-24-09-44-24"
+
+
+def test_winter_download_matches_bundled_calibration():
+    asset = list_calibration_assets()["calib_2025"]
+    data = (REGISTRY_DIR / asset["filename"]).read_bytes()
+    assert asset["url"].endswith("/calibration/v0.3.0/calib_2025.yaml")
+    assert asset["schema_version"] == yaml.safe_load(data)["schema_version"] == 2
+    assert asset["size_bytes"] == len(data)
+    assert asset["sha256"] == hashlib.sha256(data).hexdigest()
 
 
 def test_january_profiles_and_composition():
