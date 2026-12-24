@@ -1,80 +1,65 @@
-# go-devkit 0.4.0 · PyTorch data loaders and CPU thermal training
+# go-devkit 0.5.0 · Split downloads, resume and offline verification
 
-Train a small thermal segmentation model with the official GO v2 splits,
-or try the two offline viewers with no Python installation. The new
-segmentation and caption loader options work without ROS. PyTorch is optional.
+Download one annotation split from the [Hugging Face bucket](https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset).
+For thermal validation, this reduces the transfer from 445.5 MB to 72.0 MB.
+All 17 ROS bags and 16 radar archives now have direct bucket links.
 
-## Start with the sample
+## Try it
 
-[Download the starter](https://github.com/unmannedlab/go-devkit/releases/download/v0.4.0/go-mini-starter-0.4.0.zip)
-and extract it. Open `go-demo/index.html` to compare projected and refined
-thermal labels on 12 training scenes. Open `calibration.html` to compare
-camera poses on a stationary stereo pair. The starter includes the Python
-wheel, both notebooks and their inputs, the training script and its reference
-metrics. The full training data is separate.
+[Download and extract the starter](https://github.com/unmannedlab/go-devkit/releases/download/v0.5.0/go-mini-starter-0.5.0.zip).
+Open `go-demo/index.html` or `calibration.html` for the offline viewers.
+You can also [open the thermal notebook in Colab](https://colab.research.google.com/github/unmannedlab/go-devkit/blob/v0.5.0/notebooks/01_thermal_labels.ipynb).
 
-[Open the thermal notebook in Colab](https://colab.research.google.com/github/unmannedlab/go-devkit/blob/v0.4.0/notebooks/01_thermal_labels.ipynb)
-or run either notebook in a local Jupyter kernel with the devkit installed.
-
-## Train on your CPU
-
-From the extracted starter, use Python 3.10 or later in a virtual environment.
-Install the wheel and PyTorch. If you already have PyTorch, pip will reuse a
-compatible installation.
+In a Python 3.10+ virtual environment, run these commands from the extracted
+starter. The preview lists the destination and compressed bytes before cache
+reuse. Only the second download command transfers data.
 
 ```bash
-python -m pip install ./great_outdoors_devkit-0.4.0-py3-none-any.whl "torch>=2.1"
+python -m pip install ./great_outdoors_devkit-0.5.0-py3-none-any.whl
+go-devkit download --task thermal-segmentation --split val --out ./go_data --dry-run
+go-devkit download --task thermal-segmentation --split val --out ./go_data
+go-devkit verify --task thermal-segmentation --split val --root ./go_data --strict
 ```
 
-Point `--root` at the parent of `annotations_v2/` or `annotations/`. The
-following commands use local data. The smoke test runs one optimizer update.
-The full run writes three checkpoints and a JSON report to a new directory.
+Use the printed split root to read the 172 refined validation examples.
 
-```bash
-python examples/train_thermal.py --root /path/to/data --smoke
-python examples/train_thermal.py --root /path/to/data --out ./go-thermal
+```python
+from go_devkit.datasets import GOSegmentationDataset
+
+ds = GOSegmentationDataset(
+    "./go_data/splits/val", modality="lwir", split="val", refined_only=True
+)
+assert len(ds) == 172
 ```
 
-If you need the thermal data, run the following command first.
+## Recovery and verification
 
-```bash
-go-devkit download --task lwir-seg-refined --out /path/to/data
-```
+- Rerun the original command to finish the whole request. To continue only
+  pending transfers, use `go-devkit download --resume --out ./go_data`.
+  A replacement interrupted while the original still exists requires the
+  selected file's download command with `--overwrite`. With no pending files,
+  `--resume` exits nonzero. Only `--task calibrations --overwrite` replaces
+  customized calibration files.
+- GO-Mini, all four v2 annotation ZIPs and all 16 radar archives have
+  SHA-256 checksums. Resuming a partial file requires a matching strong
+  ETag and an exact HTTP range response. Without a usable validator the
+  affected transfer restarts. Split downloads require HTTP range support.
+- For a single split, verification checks every extracted file. For whole
+  packages it checks the archive. All 17 raw bag downloads support resume.
+  The devkit checks the ROS header and file length, reports bags as
+  `unverified` and exits with an error under `--strict` because the
+  registry has no SHA-256 digests for bags.
 
-The two ZIPs total about 445 MB. Keep downloads
-separate from any active bucket sync. GO-Mini alone cannot run this example.
+## Upgrading from 0.4.0
 
-The [reference run](https://github.com/unmannedlab/go-devkit/releases/download/v0.4.0/thermal_results.json) trained for five epochs on
-453 refined images and scored 172 validation images at native resolution.
-Across three seeds, mean IoU was **10.62%** with a sample standard deviation
-of **1.81 percentage points**. Only four of 19 evaluated classes had positive
-IoU. This example checks the training pipeline. The 150 test frames were
-held out.
+Install the wheel with its dependencies, including `filelock`. Existing
+verified sample and annotation ZIPs still work. The Python loaders remain
+offline by default. Their `download=True` option still fetches complete
+packages. For the CPU training example, omit `--split` when downloading the
+thermal data so training and validation are available under one root.
+The bundled reference metrics were produced with v0.4.0. Calibration
+profiles, timing corrections and sensor exports are unchanged.
 
-## Upgrading from 0.3.0
-
-The repository moved to [unmannedlab/go-devkit](https://github.com/unmannedlab/go-devkit).
-For an existing HTTPS clone, run `git remote set-url origin https://github.com/unmannedlab/go-devkit.git`.
-The GO-Mini ZIP has a new checksum because its notice names the new repository.
-The sample data is unchanged and verified older ZIPs still work.
-
-- Both loaders stay offline by default. With `download=True`, the constructor
-  fetches only the selected task's missing annotation packages. A package
-  contains every split. Omit the flag for custom paths.
-- Keep the original ZIP beside an older extraction. The devkit can verify
-  the files before reusing them. Use a clean root for a new verified copy
-  if the files differ. On POSIX, new downloads require hard link support.
-  Allow temporary disk space for a private archive copy and extraction.
-- Both loaders support `as_torch=True`. Tensor conversion now follows your
-  transform. Images are float32 CHW, and only byte images are scaled to
-  [0, 1]. Segmentation masks are int64 HW. Caption tensor batches require
-  images. PIL remains the default.
-- Refined masks match the sample's split and ID. Ambiguous custom matches
-  raise an error. Thermal refinement options require `modality="lwir"`.
-- Calibration profiles, timing corrections and sensor exports are unchanged.
-  For migrations from 0.2.0, see the
-  [recording-specific calibration notes](https://github.com/unmannedlab/go-devkit/releases/tag/v0.3.0).
-
-Use `SHA256SUMS` to verify the release files.
-[Dataset and attribution](https://unmannedlab.org/the-great-outdoors-dataset/) ·
+Use [SHA256SUMS](https://github.com/unmannedlab/go-devkit/releases/download/v0.5.0/SHA256SUMS)
+to verify release files. [Dataset and attribution](https://unmannedlab.org/the-great-outdoors-dataset/) ·
 Data and derived examples under CC BY-NC-SA 3.0 · Code under Apache 2.0

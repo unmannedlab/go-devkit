@@ -46,7 +46,7 @@ From the repository root, run `uv build` and then
 `uv run python examples/build_starter.py`. The ZIP under `dist/` includes the
 wheel, both samples and notebooks, attribution, gallery, calibration viewer,
 CPU training script and reference metrics.
-The wheel itself excludes all sample images. Before publishing the v0.4.0 tag,
+The wheel itself excludes all sample images. Before publishing the v0.5.0 tag,
 verify that the release commit includes both samples, both notebooks and the
 training files in `examples/`.
 After publishing, test an empty-cache wheel install and Colab run against that tag.

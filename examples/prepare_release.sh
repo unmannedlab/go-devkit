@@ -29,6 +29,9 @@ for file in train_thermal.py thermal_results.json; do
     unzip -p "$starter" "examples/$file" | cmp "$file" -
     tar -xOf "great_outdoors_devkit-$version.tar.gz" "great_outdoors_devkit-$version/examples/$file" | cmp "$file" -
 done
+for file in sequences.yaml annotations.yaml annotation_ranges.json; do
+    unzip -p ./*.whl "go_devkit/registry/$file" | cmp "../../src/go_devkit/registry/$file" -
+done
 for year in 2024 2025; do
     unzip -p ./*.whl "go_devkit/registry/calib_$year.yaml" | cmp "calib_$year.yaml" -
 done

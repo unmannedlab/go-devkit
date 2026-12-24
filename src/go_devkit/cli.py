@@ -10,10 +10,12 @@ from typing import Annotated, Optional
 import typer
 
 from go_devkit import __version__
+from go_devkit._assets import selection, verify_assets
 from go_devkit.agent.installer import install_agent_skills
 from go_devkit.agent.mcp_server import default_mcp_config, inspect_local_dataset, run_mcp_stdio
 from go_devkit.audit import render_audit_markdown, run_dataset_audit
 from go_devkit.calibration import Calibration
+from go_devkit.config import DataPaths
 from go_devkit.download import TASK_PRESETS, download_annotations, download_sequences, download_task
 from go_devkit.eval.captioning import evaluate_captions
 from go_devkit.eval.odometry import evaluate_odometry
@@ -133,40 +135,131 @@ def cmd_download(
         None, "--annotation", "-a", help="Specific annotation key(s) to download."
     ),
     with_bag: bool = typer.Option(True, "--bag/--no-bag", help="Download raw ROS 1 bag(s)."),
-    with_radar: bool = typer.Option(False, "--with-radar", help="Download Oxford polar radar archive(s)."),
-    out: Optional[Path] = typer.Option(
-        None, "--out", "-o", help="Dataset root directory (defaults to $GO_DATA_ROOT or ~/go_dataset)."
+    with_radar: bool = typer.Option(
+        False, "--with-radar", help="Download Oxford polar radar archive(s)."
     ),
-    overwrite: bool = typer.Option(False, help="Re-download files even if they already exist."),
+    out: Optional[Path] = typer.Option(
+        None,
+        "--out",
+        "-o",
+        help="Dataset root directory (defaults to $GO_DATA_ROOT or ~/go_dataset).",
+    ),
+    overwrite: bool = typer.Option(
+        False, help="Replace selected files, reusing checksum-matched archives."
+    ),
+    split: Optional[str] = typer.Option(
+        None, help="Download only train, val or test into OUT/splits/SPLIT."
+    ),
+    resume: bool = typer.Option(
+        False, help="Continue pending transfers in this root. With selectors, resume is automatic."
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="List destinations, presence and total payload sizes before cache reuse.",
+    ),
 ) -> None:
-    """Download curated annotations, calibrations, raw ROS bags, or radar archives."""
-    if task is not None and (sequences or annotations):
-        raise typer.BadParameter("Do not combine --task with --sequence or --annotation.")
-    if not task and not annotations and not sequences:
-        raise typer.BadParameter("Specify --task, --sequence, or --annotation.")
-    if sequences and not with_bag and not with_radar:
-        raise typer.BadParameter("When using --sequence with --no-bag, pass --with-radar.")
-
-    if task is not None:
-        res = download_task(task, root=out, overwrite=overwrite)
-        typer.echo(json.dumps(res, indent=2))
+    """Download annotations, calibrations, ROS bags, or radar archives."""
+    paths = DataPaths.resolve(out)
+    selected = task is not None or annotations or sequences
+    if not selected and not resume:
+        raise typer.BadParameter("Specify --task, --sequence, --annotation or --resume.")
+    if overwrite and (resume or split):
+        raise typer.BadParameter("--overwrite cannot be combined with --resume or --split.")
+    try:
+        assets = list(selection(paths, task, sequences, annotations, with_bag, with_radar, split))
+        if not selected:
+            assets = [a for a in assets if a.pending]
+    except (KeyError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if dry_run:
+        typer.echo(json.dumps([a.describe() for a in assets], indent=2))
         return
-    if annotations:
-        res_a = download_annotations(annotations, root=out, overwrite=overwrite)
-        typer.echo(json.dumps({k: str(v) for k, v in res_a.items()}, indent=2))
-    if sequences:
-        res_s = download_sequences(
-            sequences,
-            root=out,
-            include_bag=with_bag,
-            include_radar=with_radar,
-            overwrite=overwrite,
-        )
-        typer.echo(
-            json.dumps(
-                {k: {kk: str(vv) for kk, vv in v.items()} for k, v in res_s.items()}, indent=2
+    try:
+        if not selected:
+            if not assets:
+                typer.echo(
+                    "No pending downloads. Rerun the original request to include files that never started.",
+                    err=True,
+                )
+                raise typer.Exit(1)
+            resumed, failures = [], []
+            for asset in assets:
+                try:
+                    resumed.append(str(asset.resume(paths)))
+                except (ValueError, RuntimeError, OSError) as exc:
+                    failures.append({"path": str(asset.path), "error": str(exc)})
+            res = {"resumed": resumed}
+            if failures:
+                typer.echo(json.dumps({**res, "failed": failures}, indent=2))
+                raise typer.Exit(1)
+        elif split:
+            res = {
+                "root": str(paths.root / "splits" / split),
+                "split": split,
+                "annotations": {a.key: str(a.resume(paths)) for a in assets},
+            }
+        elif task:
+            res = download_task(task, root=out, overwrite=overwrite)
+        else:
+            res = {}
+            if annotations:
+                files = download_annotations(annotations, root=out, overwrite=overwrite)
+                res.update({k: str(v) for k, v in files.items()})
+            if sequences:
+                raw = download_sequences(
+                    sequences,
+                    root=out,
+                    include_bag=with_bag,
+                    include_radar=with_radar,
+                    overwrite=overwrite,
+                )
+                res.update({k: {n: str(p) for n, p in files.items()} for k, files in raw.items()})
+    except (ValueError, RuntimeError, OSError) as exc:
+        typer.echo(f"Download failed: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(json.dumps(res, indent=2))
+
+
+@app.command("verify")
+def cmd_verify(
+    strict: bool = typer.Option(
+        False, "--strict", help="Fail for files without a published checksum."
+    ),
+    root: Optional[Path] = typer.Option(
+        None, "--root", "--out", "-o", help="Data root to inspect offline."
+    ),
+    task: Optional[str] = typer.Option(None, help="Require all files for this download preset."),
+    sequences: Optional[list[str]] = typer.Option(None, "--sequence", "-s"),
+    annotations: Optional[list[str]] = typer.Option(None, "--annotation", "-a"),
+    with_bag: bool = typer.Option(True, "--bag/--no-bag"),
+    with_radar: bool = typer.Option(False, "--with-radar"),
+    split: Optional[str] = typer.Option(
+        None, help="Verify all extracted files for the specified split."
+    ),
+) -> None:
+    """Check cached archives, split directories and bundled calibrations without network access."""
+    try:
+        assets = list(
+            selection(
+                DataPaths.resolve(root), task, sequences, annotations, with_bag, with_radar, split
             )
         )
+    except (KeyError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if task is None and not sequences and not annotations:
+        assets = [a for a in assets if a.path.exists() or a.path.is_symlink() or a.pending]
+    rows = verify_assets(assets)
+    typer.echo(json.dumps(rows, indent=2))
+    if not rows:
+        typer.echo("No registered downloads found in this root.", err=True)
+    if any(row["status"] == "unverified" for row in rows):
+        typer.echo(
+            "Warning: some files lack a registry checksum. Use --strict to require one.", err=True
+        )
+    allowed = {"verified"} if strict else {"verified", "unverified"}
+    if not rows or any(row["status"] not in allowed for row in rows):
+        raise typer.Exit(1)
 
 
 @app.command("demo")

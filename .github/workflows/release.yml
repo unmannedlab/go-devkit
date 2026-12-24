@@ -1,7 +1,7 @@
 name: Publish go-devkit
 on:
   push:
-    tags: ['v0.4.0']
+    tags: ['v0.5.0']
 
 permissions:
   contents: read
@@ -29,5 +29,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "go-devkit $GITHUB_REF_NAME · PyTorch data loaders and CPU thermal training" \
+            --title "go-devkit $GITHUB_REF_NAME · Split downloads, resume and offline verification" \
             --notes-file RELEASE.md "dist/$GITHUB_REF_NAME/"*

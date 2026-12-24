@@ -13,7 +13,7 @@ See what changes when a person corrects projected thermal labels. The gallery
 compares RGB, thermal images, semantic masks and captions across **12 training
 scenes** from spring and winter. It runs on a CPU without ROS, a GPU or an API key.
 
-[Download the starter bundle](https://github.com/unmannedlab/go-devkit/releases/download/v0.4.0/go-mini-starter-0.4.0.zip) · [Open in Colab](https://colab.research.google.com/github/unmannedlab/go-devkit/blob/v0.4.0/notebooks/01_thermal_labels.ipynb)
+[Download the starter bundle](https://github.com/unmannedlab/go-devkit/releases/download/v0.5.0/go-mini-starter-0.5.0.zip) · [Open in Colab](https://colab.research.google.com/github/unmannedlab/go-devkit/blob/v0.5.0/notebooks/01_thermal_labels.ipynb)
 
 From this checkout, use Python 3.10 or newer in a virtual environment.
 
@@ -28,7 +28,7 @@ of 327,680 valid pixels changed (7.32%)** and **0.586917 mean IoU** in
 `go-demo/scores.json`. These numbers measure agreement between annotations on
 one selected frame. Model evaluation uses the full official splits.
 
-Explore the [notebook](https://github.com/unmannedlab/go-devkit/blob/v0.4.0/notebooks/01_thermal_labels.ipynb)
+Explore the [notebook](https://github.com/unmannedlab/go-devkit/blob/v0.5.0/notebooks/01_thermal_labels.ipynb)
 in `notebooks/01_thermal_labels.ipynb` or run this example.
 
 ```python
@@ -41,17 +41,17 @@ print(sample["short_caption"])
 print(compare_masks(sample["projected"], sample["refined"]))
 ```
 
-The [7.49 MB archive](https://raw.githubusercontent.com/unmannedlab/go-devkit/v0.4.0/samples/go-mini-v2.zip) is separate from the Python wheel.
+The [7.49 MB archive](https://raw.githubusercontent.com/unmannedlab/go-devkit/v0.5.0/samples/go-mini-v2.zip) is separate from the Python wheel.
 An editable checkout uses its local copy. Otherwise the devkit looks for
 `go-mini-v2.zip` under `$GO_DATA_ROOT` (default `~/go_dataset`) and downloads
-the SHA-256 verified sample from the `v0.4.0` GitHub tag if missing.
+the SHA-256 verified sample from the `v0.5.0` GitHub tag if missing.
 The checkout and source distribution include the archive in `samples/`. To use
 an offline wheel, put the ZIP in the data root first. You can also prefetch with `go-devkit download --task mini`.
 Mini is extracted into its own directory, separate from full training data.
 
 For a custom cache and output directory, run
 `go-devkit demo --root ./data --out ./gallery`. Re-running it refreshes the generated
-gallery and scores. The [sample notes](https://github.com/unmannedlab/go-devkit/blob/v0.4.0/samples/README.md) cover licensing,
+gallery and scores. The [sample notes](https://github.com/unmannedlab/go-devkit/blob/v0.5.0/samples/README.md) cover licensing,
 selection, integrity and rebuilding.
 
 ### Check a camera calibration
@@ -75,11 +75,11 @@ commands in the extracted directory.
 Use a Python environment with the dependencies installed for offline use.
 
 ```bash
-python -m pip install ./great_outdoors_devkit-0.4.0-py3-none-any.whl
+python -m pip install ./great_outdoors_devkit-0.5.0-py3-none-any.whl
 go-devkit demo --root . --out regenerated
 ```
 
-In Colab, select **Run all**. The thermal notebook uses the v0.4.0 release by default.
+In Colab, select **Run all**. The thermal notebook uses the v0.5.0 release by default.
 To use the bundled files instead, upload the wheel and sample ZIP to the
 runtime working directory before running the cells.
 
@@ -149,18 +149,102 @@ go-devkit eval validate odom_report.json
 go-devkit viz 2025-01-24-09-44-24_newcal --start 60 --duration 60
 ```
 
-## Upgrading to 0.4.0
+### Download one split, resume, and verify
 
-Both annotation loaders remain offline by default. See [PyTorch batches](#pytorch-batches)
-for the new `download=True` option, v0.3.0 cache checks and tensor conversion
-after transforms. The [CPU training example](#train-a-thermal-segmentation-model-on-cpu)
-uses the official refined thermal splits. Version 0.4.0 keeps the calibration
-and export conventions introduced in v0.3.0.
+Use go-devkit 0.5.0 or later. Install the wheel from the starter bundle
+or run `python -m pip install -e .` in the checkout. Choose a data root
+separate from any running bucket sync. Preview the exact destination and total payload size before
+cache reuse with `--dry-run`. The preview makes no network requests.
 
-See the [release notes](RELEASE.md) for the migration steps and offline examples.
+```bash
+go-devkit download --task thermal-segmentation --split val --out ./go_data --dry-run
+go-devkit download --task thermal-segmentation --split val --out ./go_data
+go-devkit verify --task thermal-segmentation --split val --root ./go_data --strict
+```
+
+`thermal-segmentation` is an alias for `lwir-seg-refined`. It includes the
+projected labels and refined overrides. The validation split needs **72.0 MB**
+of compressed data, compared with 445.5 MB for both complete ZIPs. The CLI
+prints the new data root. Load that root with the default offline settings.
+
+```python
+from go_devkit.datasets import GOSegmentationDataset
+
+ds = GOSegmentationDataset(
+    "./go_data/splits/val", modality="lwir", split="val", refined_only=True
+)
+assert len(ds) == 172
+```
+
+Choose `train`, `val` or `test` with any annotation preset or `--annotation`.
+Each split lives in its own directory under `splits/`. The CLI reads the
+corresponding ranges from a local ZIP when present. If a range differs,
+the CLI preserves the ZIP and fetches the remaining ranges separately.
+The server must support exact HTTP byte ranges. The CLI stops on a full response to a
+split request. It checks each range and the extracted file tree against the
+[bundled index](https://github.com/unmannedlab/go-devkit/blob/v0.5.0/src/go_devkit/registry/annotation_ranges.json). To regenerate
+the index from the four official ZIPs, run
+`python examples/build_split_index.py /path/to/annotations_v2` in the source checkout.
+Extraction uses temporary storage for compressed ranges and a working copy
+of the archive. On filesystems without sparse files that copy can occupy
+the full ZIP size. For multiple splits, downloading the full package once
+may be more convenient.
+
+```bash
+# Select a sequence and request just its radar archive
+go-devkit download -s 2025-01-24-09-44-24_newcal --no-bag --with-radar --out ./go_data
+
+# Inspect and continue interrupted files under this root
+go-devkit download --resume --dry-run --out ./go_data
+go-devkit download --resume --out ./go_data
+
+# Check installed files offline
+go-devkit verify --root ./go_data
+```
+
+Rerunning the original download is the easiest way to finish a whole task,
+including packages that never started. Bare `--resume` handles only pending
+transfers. It tries all pending files and exits nonzero if any fail or
+there is nothing to resume. If a replacement was interrupted while the
+original still exists, select just that file and add `--overwrite`.
+The devkit reuses checksum-matched archives. Only the explicit
+`download --task calibrations --overwrite` command replaces customized
+calibrations. Split downloads refuse to overwrite edited directories.
+
+Direct downloads from the bucket retry transient failures up to three
+attempts. Continuing a partial file requires the same source, length,
+strong ETag and any recorded checksum. Without a usable validator the
+affected file or range starts over. GO-Mini, the four v2 annotation ZIPs
+and all 16 radar archives have SHA-256 checksums. All 17 bags support
+resumable transfers. The devkit checks the ROS header and exact size,
+but the ETag cannot verify the contents of your local copy. Camera, IMU
+and LiDAR messages are packaged together in each bag.
+
+`verify` checks registered files in the download layout. Add a task, sequence
+or annotation selector to also catch missing files. It checks the full ZIP
+for ordinary packages and every extracted file for split downloads. It does
+not audit later edits inside ordinary full-package extractions. A missing,
+incomplete or invalid file or an empty selection causes a nonzero exit.
+Bags are reported as `unverified` after header and length checks. Add `--strict` to
+fail on those too. The `bytes` field is the full payload size before cache
+reuse, or `null` for unknown sizes. The `exists` field records destination
+presence and does not imply verification.
+
+## Upgrading to 0.5.0
+
+Install the new wheel with its dependencies, including `filelock`.
+All 17 public ROS bags and 16 radar archives now use Hugging Face links.
+Use [single-split downloads](#download-one-split-resume-and-verify) to
+fetch a subset. Pass the printed split root to a loader with its default
+offline settings. The existing `download=True` option still fetches whole
+annotation packages. Existing verified GO-Mini and v2 ZIPs remain usable.
+
+The [CPU training example](#train-a-thermal-segmentation-model-on-cpu)
+uses the full thermal packages. Calibration and export conventions are
+unchanged. See the [release notes](RELEASE.md) for upgrade details.
 
 The January YAML uses schema 2. Install this checkout with
-`python -m pip install -e .` or use the 0.4.0 wheel. Refresh a dataset root
+`python -m pip install -e .` or use the 0.5.0 wheel. Refresh a dataset root
 with `go-devkit download --task calibrations --out /path/to/data`.
 The exact winter YAML from v0.2.0 upgrades automatically. Other local changes
 and symlinks are preserved with a warning unless you pass `--overwrite`.
@@ -225,7 +309,7 @@ Both loaders work offline by default. To try one task, run its example with
 `download=True` (new since v0.3.0). This fetches the required v2 annotation
 ZIPs during dataset construction, before the DataLoader starts its workers.
 Each ZIP contains all three splits. The loader selects the requested split
-locally. Neither loader fetches ROS bags, radar data or calibrations.
+locally. For smaller transfers, use the [single-split CLI](#download-one-split-resume-and-verify) first. Neither loader fetches ROS bags, radar data or calibrations.
 
 | Task | Approximate first download |
 | --- | ---: |

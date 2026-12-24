@@ -13,14 +13,17 @@ import urllib.request
 import warnings
 import zipfile
 from collections.abc import Iterable
+from contextlib import ExitStack
 from pathlib import Path
 
 from tqdm import tqdm
 
+from go_devkit._transfer import IntegrityError, partial_path, staged_http, transfer_lock
 from go_devkit._version import __version__
 from go_devkit.config import DataPaths
 from go_devkit.registry import (
     REGISTRY_DIR,
+    SequenceMeta,
     get_annotation,
     get_sequence,
     list_annotations,
@@ -63,12 +66,14 @@ def _looks_like_html_error(path: Path) -> bool:
     return head.startswith((b"<!doctype html", b"<html"))
 
 
-def _validate_file_magic(path: Path) -> None:
+def _validate_file_magic(path: Path, destination: Path | None = None) -> None:
     """Basic header sanity check so corrupted/HTML files aren't silently accepted."""
-    if _looks_like_html_error(path):
+    if (destination or path).suffix.lower() not in (".html", ".htm") and _looks_like_html_error(
+        path
+    ):
         raise ValueError(f"File '{path}' looks like an HTML error/quota page.")
     head = _read_head_bytes(path, 16)
-    name_l = path.name.lower()
+    name_l = (destination or path).name.lower()
     if name_l.endswith(".bag") and not head.startswith(b"#ROSBAG V2.0\n"):
         raise ValueError(f"File '{path}' is not a valid ROS 1 V2.0 bag (bad magic header).")
     if name_l.endswith(".zip") and not head.startswith(b"PK"):
@@ -128,7 +133,8 @@ def download_url(
 ) -> Path:
     """Download a single file via direct HTTPS or Google Drive (requires `gdown`) with atomic staging."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists() and not overwrite:
+
+    def cached():
         _validate_file_magic(dest)
         if expected_size is not None and dest.stat().st_size != expected_size:
             raise ValueError(
@@ -136,17 +142,58 @@ def download_url(
                 "Re-run with overwrite=True."
             )
         if expected_sha256 is not None and _sha256_file(dest) != expected_sha256.lower():
-            raise ValueError(f"SHA-256 mismatch on existing file {dest}. Re-run with overwrite=True.")
+            raise ValueError(
+                f"SHA-256 mismatch on existing file {dest}. Re-run with overwrite=True."
+            )
         return dest
 
-    fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".part")
-    os.close(fd)
-    tmp = Path(tmp_name)
+    resumable = (
+        expected_size
+        and (expected_sha256 or dest.suffix.lower() == ".bag")
+        and url.startswith(("http://", "https://"))
+        and not _is_gdrive_url(url)
+    )
+    part = partial_path(dest)
+    if dest.exists() and not overwrite and not (resumable and part.exists()):
+        return cached()
 
-    try:
+    with ExitStack() as stack:
+        if resumable:
+            stack.enter_context(transfer_lock(dest))
+            if (
+                dest.is_file()
+                and not dest.is_symlink()
+                and not part.is_symlink()
+                and part.is_file()
+                and part.samefile(dest)
+            ):
+                # Interrupted after the no-replace hard link succeeded.
+                part.unlink()
+                part.with_suffix(".go-meta").unlink(missing_ok=True)
+            if dest.exists() and (not overwrite or expected_sha256):
+                try:
+                    cached()
+                except ValueError:
+                    if not overwrite:
+                        raise
+                else:
+                    if expected_sha256 and not part.is_symlink():
+                        part.unlink(missing_ok=True)
+                        part.with_suffix(".go-meta").unlink(missing_ok=True)
+                    return dest
+        elif dest.exists() and not overwrite:
+            return cached()
+        fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".part")
+        os.close(fd)
+        tmp = Path(tmp_name)
+        stack.callback(tmp.unlink, missing_ok=True)
         if not overwrite and os.name != "nt":
             _probe_hard_links(tmp)
-        if _is_gdrive_url(url):
+        if resumable:
+            tmp = stack.enter_context(
+                staged_http(url, dest, expected_sha256, expected_size, timeout_s)
+            )
+        elif _is_gdrive_url(url):
             try:
                 import gdown
             except ImportError as exc:
@@ -181,13 +228,16 @@ def download_url(
                 content_length = resp.headers.get("Content-Length")
                 total = int(content_length) if content_length and content_length.isdigit() else None
                 bytes_read = 0
-                with tmp.open("wb") as fh, tqdm(
-                    total=total,
-                    unit="B",
-                    unit_scale=True,
-                    desc=dest.name,
-                    leave=False,
-                ) as pbar:
+                with (
+                    tmp.open("wb") as fh,
+                    tqdm(
+                        total=total,
+                        unit="B",
+                        unit_scale=True,
+                        desc=dest.name,
+                        leave=False,
+                    ) as pbar,
+                ):
                     while True:
                         chunk = resp.read(1024 * 1024)
                         if not chunk:
@@ -200,15 +250,20 @@ def download_url(
                         f"Truncated download for {dest.name}: got {bytes_read} bytes, expected {total}"
                     )
 
-        _validate_file_magic(tmp)
+        try:
+            _validate_file_magic(tmp, dest)
+        except ValueError as exc:
+            if resumable:
+                raise IntegrityError(str(exc)) from exc
+            raise
         if expected_size is not None and tmp.stat().st_size != expected_size:
-            raise RuntimeError(
+            raise IntegrityError(
                 f"Size mismatch for {dest.name}: got {tmp.stat().st_size}, expected {expected_size}"
             )
         if expected_sha256 is not None:
             actual = _sha256_file(tmp)
             if actual != expected_sha256.lower():
-                raise RuntimeError(
+                raise IntegrityError(
                     f"SHA-256 mismatch for {dest.name}: got {actual}, expected {expected_sha256.lower()}"
                 )
 
@@ -217,8 +272,6 @@ def download_url(
         else:
             _install_new_file(tmp, dest, expected_size, expected_sha256)
         return dest
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def _extraction_record(archive: Path, sha256: str | None) -> bytes:
@@ -474,7 +527,9 @@ def download_annotations(
                 continue
         if not overwrite and (archive.exists() or archive.is_symlink()):
             if not archive.is_file():
-                raise ValueError(f"Expected a ZIP file at {archive}. Choose a clean root with --out.")
+                raise ValueError(
+                    f"Expected a ZIP file at {archive}. Choose a clean root with --out."
+                )
             local.append(pkg)
         else:
             missing.append(pkg)
@@ -498,6 +553,17 @@ def download_annotations(
     return results
 
 
+def select_sequences(names: Iterable[str], bag: bool, radar: bool) -> list[SequenceMeta]:
+    """Validate the entire request before starting any large transfers."""
+    selected = {s.name: s for s in map(get_sequence, names)}
+    for seq in selected.values():
+        if bag and not seq.bag_url:
+            raise ValueError(f"Sequence '{seq.name}' has no published bag.")
+        if radar and not (seq.radar_url and seq.radar_archive):
+            raise ValueError(f"Sequence '{seq.name}' has no published polar radar archive.")
+    return list(selected.values())
+
+
 def download_sequences(
     sequence_names: Iterable[str],
     *,
@@ -509,33 +575,59 @@ def download_sequences(
     """Download raw ROS bags and/or Oxford polar radar archives for specified sequences."""
     if not include_bag and not include_radar:
         raise ValueError("At least one of include_bag or include_radar must be True.")
+    selected = select_sequences(sequence_names, include_bag, include_radar)
     paths = DataPaths.resolve(root)
-    sync_bundled_calibrations(paths, overwrite=overwrite)
-    results: dict[str, dict[str, Path]] = {}
-
-    for name in sequence_names:
-        seq = get_sequence(name)
-        seq_out: dict[str, Path] = {}
-        if include_bag and seq.bag_url:
-            seq_out["bag"] = download_url(
-                seq.bag_url,
-                paths.bags_dir / seq.bag,
-                overwrite=overwrite,
-                expected_sha256=seq.bag_sha256,
-                expected_size=seq.bag_size_bytes,
+    results = {seq.name: {} for seq in selected}
+    jobs = []
+    for seq in selected:
+        if include_bag:
+            jobs.append(
+                (
+                    seq.name,
+                    "bag",
+                    seq.bag_url,
+                    paths.bags_dir / seq.bag,
+                    seq.bag_sha256,
+                    seq.bag_size_bytes,
+                )
             )
         if include_radar:
-            if seq.radar_url and seq.radar_archive:
-                seq_out["radar"] = download_url(
+            jobs.append(
+                (
+                    seq.name,
+                    "radar",
                     seq.radar_url,
                     paths.radar_dir / seq.radar_archive,
-                    overwrite=overwrite,
-                    expected_sha256=seq.radar_sha256,
-                    expected_size=seq.radar_size_bytes,
+                    seq.radar_sha256,
+                    seq.radar_size_bytes,
                 )
-            else:
-                raise ValueError(f"Sequence '{seq.name}' has no published polar radar archive.")
-        results[seq.name] = seq_out
+            )
+
+    # Check existing destinations first. A bad local file at the end of a
+    # preset must not cause gigabytes of unrelated transfers before failure.
+    missing = []
+    for name, kind, url, dest, digest, size in jobs:
+        if not overwrite and (dest.exists() or dest.is_symlink()):
+            try:
+                if not dest.is_file():
+                    raise ValueError(f"Expected a regular file at {dest}.")
+                results[name][kind] = download_url(
+                    url, dest, expected_sha256=digest, expected_size=size
+                )
+            except ValueError as exc:
+                radar = " --no-bag --with-radar" if kind == "radar" else ""
+                detail = str(exc).removesuffix(" Re-run with overwrite=True.")
+                raise ValueError(
+                    f"{detail} Back up this file before replacing it with "
+                    f"`go-devkit download -s {name}{radar} --out {shlex.quote(str(paths.root))} --overwrite`."
+                ) from exc
+        else:
+            missing.append((name, kind, url, dest, digest, size))
+    sync_bundled_calibrations(paths)
+    for name, kind, url, dest, digest, size in missing:
+        results[name][kind] = download_url(
+            url, dest, overwrite=overwrite, expected_sha256=digest, expected_size=size
+        )
     return results
 
 
@@ -562,7 +654,9 @@ def download_mini(
     archive = base / MINI_FILENAME
     target = archive.with_suffix("")
     if extract and target.exists() and not (target / EXTRACT_COMPLETE_MARKER).is_file():
-        raise FileExistsError(f"Refusing to replace unmanaged directory {target}. Choose another root.")
+        raise FileExistsError(
+            f"Refusing to replace unmanaged directory {target}. Choose another root."
+        )
 
     url = MINI_CHECKOUT.as_uri() if MINI_CHECKOUT.is_file() else MINI_URL
     digest = MINI_SHA256
@@ -576,7 +670,11 @@ def download_mini(
             digest = _PRE_TRANSFER_MINI_SHA256
         else:
             download_url(
-                url, archive, expected_sha256=MINI_SHA256, expected_size=MINI_SIZE, overwrite=overwrite
+                url,
+                archive,
+                expected_sha256=MINI_SHA256,
+                expected_size=MINI_SIZE,
+                overwrite=overwrite,
             )
     except (OSError, RuntimeError, ValueError) as exc:
         reason = str(exc).removesuffix(" Re-run with overwrite=True.")
@@ -596,6 +694,7 @@ def download_mini(
 TASK_PRESETS: dict[str, dict[str, object]] = {
     "mini": {},
     "rgb-seg": {"annotations": ["rgb_segmentation"]},
+    "thermal-segmentation": {"annotations": ["lwir_segmentation", "lwir_segmentation_refined"]},
     "lwir-seg": {"annotations": ["lwir_segmentation"]},
     "lwir-seg-refined": {"annotations": ["lwir_segmentation", "lwir_segmentation_refined"]},
     "caption": {"annotations": ["rgb_caption"]},
@@ -628,8 +727,9 @@ def download_task(
     if task == "mini":
         mini = download_mini(root, extract=extract, overwrite=overwrite)
         return {"root": str(paths.root), "task": task, "mini": str(mini)}
-    sync_bundled_calibrations(paths, overwrite=overwrite)
     spec = TASK_PRESETS[task]
+    if "sequences" not in spec:
+        sync_bundled_calibrations(paths, overwrite=overwrite and task == "calibrations")
     out: dict[str, object] = {"root": str(paths.root), "task": task}
     if "annotations" in spec:
         out["annotations"] = {
