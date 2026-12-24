@@ -12,11 +12,12 @@ import tempfile
 import urllib.request
 import warnings
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
 
 from tqdm import tqdm
 
+from go_devkit._version import __version__
 from go_devkit.config import DataPaths
 from go_devkit.registry import (
     REGISTRY_DIR,
@@ -59,7 +60,7 @@ def _looks_like_html_error(path: Path) -> bool:
     if path.suffix.lower() in (".html", ".htm"):
         return False
     head = _read_head_bytes(path, 512).lstrip().lower()
-    return head.startswith(b"<!doctype html") or head.startswith(b"<html")
+    return head.startswith((b"<!doctype html", b"<html"))
 
 
 def _validate_file_magic(path: Path) -> None:
@@ -72,7 +73,7 @@ def _validate_file_magic(path: Path) -> None:
         raise ValueError(f"File '{path}' is not a valid ROS 1 V2.0 bag (bad magic header).")
     if name_l.endswith(".zip") and not head.startswith(b"PK"):
         raise ValueError(f"File '{path}' is not a valid ZIP archive (bad magic header).")
-    if (name_l.endswith(".gz") or name_l.endswith(".tgz")) and not head.startswith(b"\x1f\x8b"):
+    if name_l.endswith((".gz", ".tgz")) and not head.startswith(b"\x1f\x8b"):
         raise ValueError(f"File '{path}' is not a valid gzip archive (bad magic header).")
 
 
@@ -82,6 +83,38 @@ def _extract_gdrive_id(url: str) -> str | None:
         return m.group(1)
     m = re.search(r"[?&]id=([a-zA-Z0-9_-]+)", url)
     return m.group(1) if m else None
+
+
+def _probe_hard_links(tmp: Path) -> None:
+    """Check for safe no-replace installation before a potentially large transfer."""
+    probe = tmp.with_name(tmp.name + ".link")
+    try:
+        os.link(tmp, probe)
+    except OSError as exc:
+        raise OSError(
+            f"Cannot create a hard link in {tmp.parent}. "
+            "Choose a writable filesystem supporting hard links for new downloads."
+        ) from exc
+    probe.unlink()
+
+
+def _install_new_file(
+    tmp: Path, dest: Path, expected_size: int | None, expected_sha256: str | None
+) -> None:
+    """Never replace a concurrent writer. Accept a byte-identical verified winner."""
+    try:
+        if os.name == "nt":
+            tmp.rename(dest)  # Windows refuses to replace an existing file.
+        else:
+            os.link(tmp, dest)
+    except FileExistsError:
+        if not (
+            expected_sha256
+            and dest.is_file()
+            and (expected_size is None or dest.stat().st_size == expected_size)
+            and _sha256_file(dest) == expected_sha256.lower()
+        ):
+            raise
 
 
 def download_url(
@@ -111,6 +144,8 @@ def download_url(
     tmp = Path(tmp_name)
 
     try:
+        if not overwrite and os.name != "nt":
+            _probe_hard_links(tmp)
         if _is_gdrive_url(url):
             try:
                 import gdown
@@ -134,7 +169,9 @@ def download_url(
             if result is None or not tmp.exists() or tmp.stat().st_size == 0:
                 raise RuntimeError(f"gdown failed to download {url}")
         else:
-            req = urllib.request.Request(url, headers={"User-Agent": "great-outdoors-devkit/0.2"})
+            req = urllib.request.Request(
+                url, headers={"User-Agent": f"great-outdoors-devkit/{__version__}"}
+            )
             with urllib.request.urlopen(req, timeout=float(timeout_s)) as resp:
                 ctype = (resp.headers.get("Content-Type") or "").lower()
                 if "text/html" in ctype and dest.suffix.lower() not in (".html", ".htm"):
@@ -175,10 +212,81 @@ def download_url(
                     f"SHA-256 mismatch for {dest.name}: got {actual}, expected {expected_sha256.lower()}"
                 )
 
-        os.replace(tmp, dest)
+        if overwrite:
+            os.replace(tmp, dest)
+        else:
+            _install_new_file(tmp, dest, expected_size, expected_sha256)
         return dest
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def _extraction_record(archive: Path, sha256: str | None) -> bytes:
+    record = f"source={archive.name}\n"
+    if sha256:
+        record += f"sha256={sha256.lower()}\n"
+    return record.encode("utf-8")
+
+
+def _legacy_matches(archive: Path, folder: Path, sha256: str) -> bool:
+    """Prove a filename-only extraction matches v2 without replacing local edits."""
+    if not archive.is_file() or folder.is_symlink():
+        return False
+
+    def contents(root: Path) -> dict[Path, str]:
+        files = {}
+        for path in root.rglob("*"):
+            if path.is_symlink():
+                raise ValueError(f"Cannot verify symbolic link {path}. Choose a clean root.")
+            if path.is_file() and path != root / EXTRACT_COMPLETE_MARKER:
+                files[path.relative_to(root)] = _sha256_file(path)
+        return files
+
+    with tempfile.TemporaryDirectory(dir=folder.parent) as stage:
+        reference = extract_zip(archive, Path(stage) / "reference", verified_sha256=sha256)
+        expected, actual = contents(reference), contents(folder)
+        # A user may retain the old extraction but have removed the original ZIP.
+        notice = Path("NOTICE.txt")
+        if sha256 == MINI_SHA256 and actual.get(notice) == _PRE_TRANSFER_NOTICE_SHA256:
+            actual[notice] = expected[notice]
+        return expected == actual
+
+
+def _verified_extraction(archive: Path, folder: Path, sha256: str) -> bool:
+    if not folder.exists() and not folder.is_symlink():
+        return False
+    marker = folder / EXTRACT_COMPLETE_MARKER
+    record = marker.read_bytes().replace(b"\r\n", b"\n") if marker.is_file() else b""
+    if record == _extraction_record(archive, sha256):
+        return True
+    legacy = record == _extraction_record(archive, None)
+    if sha256 == MINI_SHA256 and record == _extraction_record(archive, _PRE_TRANSFER_MINI_SHA256):
+        legacy = True
+    if legacy and _legacy_matches(archive, folder, sha256):
+        return True
+    if archive.name == MINI_FILENAME:
+        raise ValueError(
+            f"Cannot verify the GO-Mini extraction at {folder}. "
+            "Choose a clean root, or back up your edits before using "
+            "`go-devkit download --task mini --overwrite` with the same --out directory."
+        )
+    advice = "Use download=False for local data or choose a clean root with --out."
+    if legacy and not archive.is_file():
+        advice += " For an unchanged extraction, restore the matching official ZIP beside it."
+    raise ValueError(f"Cannot verify the extracted package at {folder}. {advice}")
+
+
+def _snapshot_zip(archive: Path, snapshot: Path, expected: str | None) -> str:
+    """Hash the exact bytes copied to private staging, even for offline ZIPs."""
+    digest = hashlib.sha256()
+    with archive.open("rb") as source, snapshot.open("xb") as copy:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            copy.write(chunk)
+            digest.update(chunk)
+    actual = digest.hexdigest()
+    if expected and actual != expected.lower():
+        raise ValueError(f"SHA-256 mismatch for {archive} during extraction. Check the local ZIP.")
+    return actual
 
 
 def extract_zip(
@@ -186,23 +294,33 @@ def extract_zip(
     target_dir: Path,
     *,
     overwrite: bool = False,
+    verified_sha256: str | None = None,
     max_members: int = MAX_ZIP_MEMBERS,
     max_total_bytes: int = MAX_ZIP_TOTAL_BYTES,
     max_member_bytes: int = MAX_ZIP_MEMBER_BYTES,
     max_compression_ratio: float = MAX_ZIP_RATIO,
 ) -> Path:
-    """Atomically extract a zip archive with CRC, zip-slip, and ZIP-bomb resource checks."""
+    """Atomically extract a zip archive with CRC, zip-slip, and ZIP-bomb resource checks.
+
+    When supplied, verified_sha256 must match the private snapshot used for extraction.
+    """
     marker = target_dir / EXTRACT_COMPLETE_MARKER
-    if target_dir.exists() and marker.is_file() and not overwrite:
-        return target_dir
+    if not overwrite:
+        if verified_sha256:
+            if _verified_extraction(zip_path, target_dir, verified_sha256):
+                return target_dir
+        elif marker.is_file():
+            return target_dir
 
     target_dir.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(
         dir=target_dir.parent, prefix=f".{target_dir.name}_stage_"
     ) as stage:
-        staged_dir = Path(stage) / target_dir.name
+        staged_dir = Path(stage) / "extracted"
+        snapshot = Path(stage) / "archive.zip"
+        digest = _snapshot_zip(zip_path, snapshot, verified_sha256)
         staged_dir.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(zip_path, "r") as zf:
+        with zipfile.ZipFile(snapshot, "r") as zf:
             infos = zf.infolist()
             if len(infos) > int(max_members):
                 raise RuntimeError(
@@ -234,9 +352,19 @@ def extract_zip(
             if bad_member is not None:
                 raise RuntimeError(f"Corrupted zip member '{bad_member}' in {zip_path}")
             zf.extractall(staged_dir)
-        (staged_dir / EXTRACT_COMPLETE_MARKER).write_text(
-            f"source={zip_path.name}\n", encoding="utf-8"
-        )
+        (staged_dir / EXTRACT_COMPLETE_MARKER).write_bytes(_extraction_record(zip_path, digest))
+
+        # A sync or another loader may have created this directory while the
+        # archive was being fetched or extracted. Never replace it implicitly.
+        if not overwrite:
+            if not _verified_extraction(zip_path, target_dir, digest):
+                try:
+                    staged_dir.rename(target_dir)
+                except OSError:
+                    # Another process may have published its verified tree first.
+                    if not _verified_extraction(zip_path, target_dir, digest):
+                        raise
+            return target_dir
 
         backup: Path | None = None
         if target_dir.exists():
@@ -293,6 +421,22 @@ def sync_bundled_calibrations(paths: DataPaths, *, overwrite: bool = False) -> l
     return written
 
 
+def _annotation_destination(paths: DataPaths) -> Path:
+    # Never write new v2 downloads into a legacy directory during a bucket sync.
+    v2 = paths.root / "annotations_v2"
+    return v2 if v2.is_dir() else paths.annotations_dir
+
+
+def ensure_annotations(
+    keys: Iterable[str], *, paths: DataPaths, split: str | None
+) -> dict[str, Path]:
+    """Resolve only the requested official packages for an opt-in dataset constructor."""
+    if split is not None and split.lower() not in ("train", "val", "test"):
+        raise ValueError("Official splits are 'train', 'val' and 'test', or None for all.")
+
+    return download_annotations(keys, root=paths.root)
+
+
 def download_annotations(
     keys: Iterable[str],
     *,
@@ -300,28 +444,57 @@ def download_annotations(
     extract: bool = True,
     overwrite: bool = False,
 ) -> dict[str, Path]:
-    """Download one or more curated annotation packages."""
+    """Preflight the entire request before fetching any missing packages."""
     paths = DataPaths.resolve(root)
-    # Never write new v2 downloads into a legacy directory during a bucket sync.
-    v2 = paths.root / "annotations_v2"
-    destination = v2 if v2.is_dir() else paths.annotations_dir
+    destination = _annotation_destination(paths)
     results: dict[str, Path] = {}
-    for key in keys:
+    local, missing = [], []
+    for key in dict.fromkeys(keys):
         pkg = get_annotation(key)
-        zip_dest = destination / pkg.filename
+        if not pkg.sha256 or not pkg.size_bytes:
+            raise ValueError(f"Missing registry checksum or size for {key}.")
+        archive = destination / pkg.filename
+        folder = archive.with_suffix("")
+        if not overwrite:
+            found = paths.find_annotation_dir(key)
+            # Offline discovery sees legacy data until v2 has its first package.
+            # A download into v2 must leave that separate legacy tree alone.
+            legacy = (
+                destination == paths.root / "annotations_v2"
+                and found is not None
+                and found.parent == paths.root / "annotations"
+            )
+            if found is not None and not legacy and found not in (archive, folder):
+                raise ValueError(
+                    f"Found a custom package at {found}. Use download=False for local data "
+                    "or choose a clean root with --out."
+                )
+            if extract and _verified_extraction(archive, folder, pkg.sha256):
+                results[key] = folder
+                continue
+        if not overwrite and (archive.exists() or archive.is_symlink()):
+            if not archive.is_file():
+                raise ValueError(f"Expected a ZIP file at {archive}. Choose a clean root with --out.")
+            local.append(pkg)
+        else:
+            missing.append(pkg)
+
+    # Check all local ZIPs before starting any network transfer.
+    for pkg in local + missing:
+        archive = destination / pkg.filename
         download_url(
             pkg.url,
-            zip_dest,
+            archive,
             overwrite=overwrite,
             expected_sha256=pkg.sha256,
             expected_size=pkg.size_bytes,
         )
-        if extract and zip_dest.suffix == ".zip":
-            out_dir = destination / zip_dest.stem
-            extract_zip(zip_dest, out_dir, overwrite=overwrite)
-            results[key] = out_dir
+        if extract:
+            results[pkg.key] = extract_zip(
+                archive, archive.with_suffix(""), overwrite=overwrite, verified_sha256=pkg.sha256
+            )
         else:
-            results[key] = zip_dest
+            results[pkg.key] = archive
     return results
 
 
@@ -371,9 +544,13 @@ def _clean_winter_sequences() -> list[str]:
 
 
 MINI_FILENAME = "go-mini-v2.zip"
-MINI_SHA256 = "d708cbe9b5e0c98ee99ea3093560349d5323fe9c36956d1f05001919a0e8216b"
-MINI_SIZE = 7_489_093
-MINI_URL = f"https://raw.githubusercontent.com/maskjp/go-devkit/v0.3.0/samples/{MINI_FILENAME}"
+MINI_SHA256 = "3fa3d94b148d99e73f3ad35a25b248043353c0b11b7a84f860861a618401f991"
+MINI_SIZE = 7_489_098
+# The transfer changed only the source URL in GO-Mini's NOTICE.txt.
+_PRE_TRANSFER_MINI_SHA256 = "d708cbe9b5e0c98ee99ea3093560349d5323fe9c36956d1f05001919a0e8216b"
+_PRE_TRANSFER_MINI_SIZE = 7_489_093
+_PRE_TRANSFER_NOTICE_SHA256 = "9504cd79b650529cb99f0355dddb9081c37a74b98e171fe90c072a663508241b"
+MINI_URL = f"https://raw.githubusercontent.com/unmannedlab/go-devkit/v{__version__}/samples/{MINI_FILENAME}"
 MINI_CHECKOUT = Path(__file__).resolve().parents[2] / "samples" / MINI_FILENAME
 
 
@@ -388,10 +565,19 @@ def download_mini(
         raise FileExistsError(f"Refusing to replace unmanaged directory {target}. Choose another root.")
 
     url = MINI_CHECKOUT.as_uri() if MINI_CHECKOUT.is_file() else MINI_URL
+    digest = MINI_SHA256
     try:
-        download_url(
-            url, archive, expected_sha256=MINI_SHA256, expected_size=MINI_SIZE, overwrite=overwrite
-        )
+        if (
+            not overwrite
+            and archive.is_file()
+            and archive.stat().st_size == _PRE_TRANSFER_MINI_SIZE
+            and _sha256_file(archive) == _PRE_TRANSFER_MINI_SHA256
+        ):
+            digest = _PRE_TRANSFER_MINI_SHA256
+        else:
+            download_url(
+                url, archive, expected_sha256=MINI_SHA256, expected_size=MINI_SIZE, overwrite=overwrite
+            )
     except (OSError, RuntimeError, ValueError) as exc:
         reason = str(exc).removesuffix(" Re-run with overwrite=True.")
         message = (
@@ -400,12 +586,11 @@ def download_mini(
             f"(expected size {MINI_SIZE} bytes, SHA-256 {MINI_SHA256}), "
             f"or retry with `go-devkit download --task mini --overwrite --out {shlex.quote(str(base))}`."
         )
-        if isinstance(exc, ValueError):
-            raise ValueError(message) from exc
-        raise RuntimeError(message) from exc
+        error_type = ValueError if isinstance(exc, ValueError) else RuntimeError
+        raise error_type(message) from exc
     if not extract:
         return archive
-    return extract_zip(archive, target, overwrite=overwrite)
+    return extract_zip(archive, target, overwrite=overwrite, verified_sha256=digest)
 
 
 TASK_PRESETS: dict[str, dict[str, object]] = {

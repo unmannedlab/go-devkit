@@ -20,8 +20,12 @@ python examples/build_mini.py /path/to/data --out /tmp/go-mini-v2.zip
 sha256sum /tmp/go-mini-v2.zip
 ```
 
-Expected size is 7,489,093 bytes. The SHA-256 digest is
-`d708cbe9b5e0c98ee99ea3093560349d5323fe9c36956d1f05001919a0e8216b`.
+Expected size is 7,489,098 bytes. The SHA-256 digest is
+`3fa3d94b148d99e73f3ad35a25b248043353c0b11b7a84f860861a618401f991`.
+The v0.4.0 ZIP updates only the repository link in `NOTICE.txt`. Its 84 data
+files and manifest match the earlier GO-Mini v2 ZIP. Existing verified
+copies remain usable without downloading the sample again.
+
 The builder verifies the source hashes, training sessions and time differences.
 The archive contains a manifest with the original timestamps in nanoseconds,
 session IDs, source archives and individual file sizes and checksums. Paths
@@ -40,9 +44,11 @@ The devkit code uses the [Apache 2.0 license](../LICENSE).
 
 From the repository root, run `uv build` and then
 `uv run python examples/build_starter.py`. The ZIP under `dist/` includes the
-wheel, both samples and notebooks, attribution, gallery and calibration viewer.
-The wheel itself excludes all sample images. Before publishing the v0.3.0 tag,
-verify that the release commit includes this directory and the notebook.
+wheel, both samples and notebooks, attribution, gallery, calibration viewer,
+CPU training script and reference metrics.
+The wheel itself excludes all sample images. Before publishing the v0.4.0 tag,
+verify that the release commit includes both samples, both notebooks and the
+training files in `examples/`.
 After publishing, test an empty-cache wheel install and Colab run against that tag.
 
 ## Calibration example

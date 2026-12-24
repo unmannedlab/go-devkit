@@ -1,7 +1,7 @@
 name: Publish go-devkit
 on:
   push:
-    tags: ['v0.3.0']
+    tags: ['v0.4.0']
 
 permissions:
   contents: read
@@ -19,6 +19,8 @@ jobs:
       - name: Test and build the tagged revision
         run: |
           uv sync --python 3.12 --extra dev --extra gdrive
+          uv pip install --index https://download.pytorch.org/whl/cpu "torch==2.10.0+cpu"
+          uv run --no-sync python -c 'import torch; assert torch.version.cuda is None'
           uv run --no-sync pytest -W error::RuntimeWarning
           uv build --python 3.12
           uv run --no-sync bash examples/prepare_release.sh "$GITHUB_REF_NAME"
@@ -27,5 +29,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "go-devkit $GITHUB_REF_NAME · Calibration by recording" \
+            --title "go-devkit $GITHUB_REF_NAME · PyTorch data loaders and CPU thermal training" \
             --notes-file RELEASE.md "dist/$GITHUB_REF_NAME/"*

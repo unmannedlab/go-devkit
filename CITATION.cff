@@ -3,7 +3,7 @@ message: "If you use The Great Outdoors Dataset or go-devkit, please cite our IE
 title: "GO: The Great Outdoors Multimodal Dataset"
 type: software
 url: "https://unmannedlab.github.io/the-great-outdoors-dataset/"
-repository-code: "https://github.com/maskjp/go-devkit"
+repository-code: "https://github.com/unmannedlab/go-devkit"
 doi: "10.1109/IV66570.2026.11623979"
 identifiers:
   - type: doi

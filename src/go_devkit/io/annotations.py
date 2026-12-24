@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import csv
 import json
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -92,11 +93,34 @@ def _resolve_single_column_mask(base_dir: Path, img_rel: Path) -> Path | None:
     return None
 
 
-def _load_split_manifests(root: Path) -> dict[str, list[tuple[Path, Path]]]:
-    """Parse 1-column GO (`images/train/<id>.jpg`) or 2-column RELLIS (`img mask`) split manifests."""
+def _in_image_directory(parts: tuple[str, ...], *, refinement: bool = False) -> bool:
+    """Use the closest explicit image or mask directory, including compound GO names."""
+    for part in reversed(parts):
+        if _path_is_mask([part], ""):
+            return False
+        # Within an explicit refinement tree a modality is not an image label.
+        # Keep looking for a more specific enclosing images/ or masks/ folder.
+        if refinement and part in ("lwir", "rgb"):
+            continue
+        if part in _IMAGE_TOKENS or part.endswith(("_images", "_imgs")):
+            return True
+    return False
+
+
+def _load_split_manifests(
+    root: Path,
+) -> tuple[dict[str, list[tuple[Path, Path]]], Counter[str]]:
+    """Return usable pairs and count distinct image references before dropping incomplete rows."""
     manifests: dict[str, list[tuple[Path, Path]]] = {}
+    declared: set[tuple[str, Path]] = set()
+    discovered: set[Path] = set()
     for p in sorted(root.rglob("*")):
         if not p.is_file() or _is_ignored_path(p, root):
+            continue
+        if p.suffix.lower() in IMAGE_EXTS:
+            parts = tuple(part.lower() for part in p.relative_to(root).parts[:-1])
+            if _in_image_directory(parts):
+                discovered.add(p)
             continue
         if p.suffix.lower() not in (".lst", ".txt"):
             continue
@@ -108,19 +132,22 @@ def _load_split_manifests(root: Path) -> dict[str, list[tuple[Path, Path]]]:
             parts = line.strip().split()
             if not parts:
                 continue
+            rel = Path(parts[0])
+            base_dir = p.parent if (p.parent / rel).is_file() else root
+            im_p = base_dir / rel
+            declared.add((sp, im_p))
+            if not im_p.is_file():
+                continue
             if len(parts) >= 2:
-                im_p = (p.parent / parts[0]) if (p.parent / parts[0]).is_file() else (root / parts[0])
-                mk_p = (p.parent / parts[1]) if (p.parent / parts[1]).is_file() else (root / parts[1])
-                if im_p.is_file() and mk_p.is_file():
+                mk_p = p.parent / parts[1]
+                if not mk_p.is_file():
+                    mk_p = root / parts[1]
+                if mk_p.is_file():
                     pairs.append((im_p, mk_p))
-            elif len(parts) == 1:
-                rel = Path(parts[0])
-                base_dir = p.parent if (p.parent / rel).is_file() else root
-                im_p = base_dir / rel
-                if im_p.is_file():
-                    mk_p = _resolve_single_column_mask(base_dir, rel)
-                    if mk_p is not None:
-                        pairs.append((im_p, mk_p))
+            else:
+                mk_p = _resolve_single_column_mask(base_dir, rel)
+                if mk_p is not None:
+                    pairs.append((im_p, mk_p))
         if pairs:
             existing = manifests.setdefault(sp, [])
             seen = set(existing)
@@ -128,7 +155,59 @@ def _load_split_manifests(root: Path) -> dict[str, list[tuple[Path, Path]]]:
                 if pair not in seen:
                     existing.append(pair)
                     seen.add(pair)
-    return manifests
+    # Include unlisted images in partially populated packages, without double counting
+    # an image found both on disk and in its manifest.
+    counts = Counter(path.stem for _, path in declared)
+    discovered.difference_update(path for _, path in declared)
+    counts.update(path.stem for path in discovered)
+    return manifests, counts
+
+
+def _apply_refinements(
+    samples: list[SegmentationSample],
+    root: Path,
+    refined_only: bool,
+    image_counts: Counter[str],
+) -> list[SegmentationSample]:
+    """Match by split and stem. A fully unsplit collection needs globally unique stems."""
+    lookup: dict[tuple[str, str], Path] = {}
+    splits = {"train", "val", "test"}
+    # A source can be "." or a scene directory below test/masks. Explicit split
+    # labels inside the package take priority over its enclosing directory.
+    context = tuple(part.lower() for part in root.resolve().parts)
+    default_split = next((part for part in reversed(context) if part in splits), "all")
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in IMAGE_EXTS or _is_ignored_path(path, root):
+            continue
+        parts = tuple(part.lower() for part in path.relative_to(root).parts[:-1])
+        if _in_image_directory(context + parts, refinement=True):
+            continue
+        labels = splits.intersection(parts)
+        if len(labels) > 1:
+            raise ValueError(f"Ambiguous split for refined mask: {path}")
+        key = (next(iter(labels), default_split), path.stem)
+        if key in lookup:
+            raise ValueError(f"Duplicate refined mask for {key}: {lookup[key]} and {path}")
+        lookup[key] = path
+
+    unsplit = all(label == "all" for label, _ in lookup)
+
+    def match_key(sample: SegmentationSample) -> tuple[str, str]:
+        return ("all" if unsplit else sample.split, Path(sample.sample_id).name)
+
+    # Count before filtering the requested split, including IDs reused in other groups.
+    counts = Counter(match_key(sample) for sample in samples)
+    merged = []
+    for sample in samples:
+        key = match_key(sample)
+        mask = lookup.get(key)
+        if mask is not None:
+            if counts[key] != 1 or (unsplit and image_counts[key[1]] > 1):
+                raise ValueError(f"Ambiguous refined mask {mask} for ID {key[1]!r}")
+            merged.append(replace(sample, mask_path=mask, is_refined_mask=True))
+        elif not refined_only:
+            merged.append(sample)
+    return merged
 
 
 def discover_segmentation_samples(
@@ -146,23 +225,22 @@ def discover_segmentation_samples(
       3. Compound folder names (e.g., `pylon_camera_node` + `pylon_camera_node_label_id`)
       4. Optional `refined_mask_source` (e.g., `go_lwir_segmentation_refined`) substituting higher-quality masks
          by `(split, stem)` (or filtering to refined frames only when `refined_only=True`).
+         A wholly unsplit refinement directory requires unique stems across the base dataset.
     """
+    if refined_only and refined_mask_source is None:
+        raise ValueError("refined_only=True requires a refined_mask_source.")
     root = _ensure_extracted(source)
+    requested = split.lower() if split is not None else None
 
-    manifests = _load_split_manifests(root)
+    manifests, image_counts = _load_split_manifests(root)
     samples: list[SegmentationSample] = []
     if manifests:
-        if split is not None:
-            sp_key = split.lower()
-            if sp_key not in manifests:
-                raise ValueError(
-                    f"Split '{split}' not found in manifests under {root}. "
-                    f"Available: {sorted(manifests)}"
-                )
-            target_splits = [(sp_key, manifests[sp_key])]
-        else:
-            target_splits = sorted(manifests.items())
-        for sp_key, pairs in target_splits:
+        if requested is not None and requested not in manifests:
+            raise ValueError(
+                f"Split '{split}' not found in manifests under {root}. "
+                f"Available: {sorted(manifests)}"
+            )
+        for sp_key, pairs in sorted(manifests.items()):
             for im_p, mk_p in pairs:
                 samples.append(
                     SegmentationSample(sample_id=im_p.stem, image_path=im_p, mask_path=mk_p, split=sp_key)
@@ -186,6 +264,8 @@ def discover_segmentation_samples(
             ]
             return "/".join(kept)
 
+        # Custom folder layouts can normalize suffixes and reuse IDs across groups.
+        folder_counts: Counter[str] = Counter()
         for p in all_files:
             rel_parts = [part.lower() for part in p.relative_to(root).parts[:-1]]
             stem = p.stem
@@ -198,66 +278,38 @@ def discover_segmentation_samples(
 
             clean_stem = stem
             for suffix in ("_label", "_mask", "_id", "_gt"):
-                if clean_stem.endswith(suffix):
-                    clean_stem = clean_stem[: -len(suffix)]
+                clean_stem = clean_stem.removesuffix(suffix)
 
             grp = _group_prefix(rel_parts)
             key = (detected_split, grp, clean_stem)
             if is_mask:
                 masks[key] = p
-            elif is_img or key not in images:
-                images[key] = p
+            else:
+                folder_counts[clean_stem] += 1
+                if is_img or key not in images:
+                    images[key] = p
 
-        available_splits = {sp for sp, _, _ in masks.keys()}
+        image_counts |= folder_counts
+        available_splits = {sp for sp, _, _ in masks}
         for (sp, grp, stem), m_path in sorted(masks.items()):
-            if split is not None:
-                if sp == "all" and split.lower() != "all":
-                    continue
-                if sp != split.lower():
-                    continue
             im_path = images.get((sp, grp, stem)) or images.get(("all", grp, stem))
             if im_path is None:
                 continue
             sid = f"{grp}/{stem}" if grp else stem
             samples.append(SegmentationSample(sample_id=sid, image_path=im_path, mask_path=m_path, split=sp))
 
-        if split is not None and not samples and available_splits == {"all"}:
+        if requested not in (None, "all") and available_splits == {"all"}:
             raise ValueError(
                 f"Requested split '{split}', but '{root}' has no split directories or manifests "
                 "(only unsplit samples). Pass `split=None` to load all samples."
             )
 
-    # Apply optional refined mask overrides (e.g., CVAT/CRF LWIR masks keyed by (split, stem))
     if refined_mask_source is not None:
-        ref_root = _ensure_extracted(refined_mask_source)
-        ref_lookup: dict[tuple[str, str], Path] = {}
-        ref_by_stem: dict[str, Path] = {}
-        for p in sorted(ref_root.rglob("*")):
-            if not p.is_file() or p.suffix.lower() not in IMAGE_EXTS or _is_ignored_path(p, ref_root):
-                continue
-            rel_parts = [part.lower() for part in p.relative_to(ref_root).parts[:-1]]
-            ref_sp = next((sp for sp in ("train", "val", "test") if sp in rel_parts), "all")
-            ref_lookup[(ref_sp, p.stem)] = p
-            ref_by_stem[p.stem] = p
-
-        merged: list[SegmentationSample] = []
-        for s in samples:
-            stem = Path(s.sample_id).name
-            ref_p = ref_lookup.get((s.split, stem)) or ref_by_stem.get(stem)
-            if ref_p is not None:
-                merged.append(
-                    SegmentationSample(
-                        sample_id=s.sample_id,
-                        image_path=s.image_path,
-                        mask_path=ref_p,
-                        split=s.split,
-                        is_refined_mask=True,
-                    )
-                )
-            elif not refined_only:
-                merged.append(s)
-        samples = merged
-
+        samples = _apply_refinements(
+            samples, _ensure_extracted(refined_mask_source), refined_only, image_counts
+        )
+    if requested is not None:
+        samples = [sample for sample in samples if sample.split == requested]
     return samples
 
 

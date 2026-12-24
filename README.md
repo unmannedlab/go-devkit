@@ -3,7 +3,7 @@
 Pure-Python SDK, official benchmark evaluation suite, format exporters, Rerun visualizer, and AI agent tools (Skills + Antigravity Plugin + MCP Server) for **The Great Outdoors (GO) Multimodal Off-Road Dataset**.
 
 - **Website**: https://unmannedlab.github.io/the-great-outdoors-dataset/
-- **Repository**: https://github.com/maskjp/go-devkit
+- **Repository**: https://github.com/unmannedlab/go-devkit
 - **Paper**: *GO: The Great Outdoors Multimodal Dataset*, 2026 IEEE Intelligent Vehicles Symposium (IV), pp. 1496–1502 ([DOI: 10.1109/IV66570.2026.11623979](https://doi.org/10.1109/IV66570.2026.11623979), [arXiv:2501.19274](https://arxiv.org/abs/2501.19274))
 - **Hugging Face Bucket**: `hf://buckets/maskjp/the-great-outdoors-dataset`
 
@@ -13,7 +13,7 @@ See what changes when a person corrects projected thermal labels. The gallery
 compares RGB, thermal images, semantic masks and captions across **12 training
 scenes** from spring and winter. It runs on a CPU without ROS, a GPU or an API key.
 
-[Download the starter bundle](https://github.com/maskjp/go-devkit/releases/download/v0.3.0/go-mini-starter-0.3.0.zip) · [Open in Colab](https://colab.research.google.com/github/maskjp/go-devkit/blob/v0.3.0/notebooks/01_thermal_labels.ipynb)
+[Download the starter bundle](https://github.com/unmannedlab/go-devkit/releases/download/v0.4.0/go-mini-starter-0.4.0.zip) · [Open in Colab](https://colab.research.google.com/github/unmannedlab/go-devkit/blob/v0.4.0/notebooks/01_thermal_labels.ipynb)
 
 From this checkout, use Python 3.10 or newer in a virtual environment.
 
@@ -28,7 +28,7 @@ of 327,680 valid pixels changed (7.32%)** and **0.586917 mean IoU** in
 `go-demo/scores.json`. These numbers measure agreement between annotations on
 one selected frame. Model evaluation uses the full official splits.
 
-Explore the [notebook](https://github.com/maskjp/go-devkit/blob/v0.3.0/notebooks/01_thermal_labels.ipynb)
+Explore the [notebook](https://github.com/unmannedlab/go-devkit/blob/v0.4.0/notebooks/01_thermal_labels.ipynb)
 in `notebooks/01_thermal_labels.ipynb` or run this example.
 
 ```python
@@ -41,17 +41,17 @@ print(sample["short_caption"])
 print(compare_masks(sample["projected"], sample["refined"]))
 ```
 
-The [7.49 MB archive](https://raw.githubusercontent.com/maskjp/go-devkit/v0.3.0/samples/go-mini-v2.zip) is separate from the Python wheel.
+The [7.49 MB archive](https://raw.githubusercontent.com/unmannedlab/go-devkit/v0.4.0/samples/go-mini-v2.zip) is separate from the Python wheel.
 An editable checkout uses its local copy. Otherwise the devkit looks for
 `go-mini-v2.zip` under `$GO_DATA_ROOT` (default `~/go_dataset`) and downloads
-the SHA-256 verified sample from the `v0.3.0` GitHub tag if missing.
+the SHA-256 verified sample from the `v0.4.0` GitHub tag if missing.
 The checkout and source distribution include the archive in `samples/`. To use
 an offline wheel, put the ZIP in the data root first. You can also prefetch with `go-devkit download --task mini`.
 Mini is extracted into its own directory, separate from full training data.
 
 For a custom cache and output directory, run
 `go-devkit demo --root ./data --out ./gallery`. Re-running it refreshes the generated
-gallery and scores. The [sample notes](https://github.com/maskjp/go-devkit/blob/v0.3.0/samples/README.md) cover licensing,
+gallery and scores. The [sample notes](https://github.com/unmannedlab/go-devkit/blob/v0.4.0/samples/README.md) cover licensing,
 selection, integrity and rebuilding.
 
 ### Check a camera calibration
@@ -75,11 +75,11 @@ commands in the extracted directory.
 Use a Python environment with the dependencies installed for offline use.
 
 ```bash
-python -m pip install ./great_outdoors_devkit-0.3.0-py3-none-any.whl
+python -m pip install ./great_outdoors_devkit-0.4.0-py3-none-any.whl
 go-devkit demo --root . --out regenerated
 ```
 
-In Colab, select **Run all**. The thermal notebook uses the v0.3.0 release by default.
+In Colab, select **Run all**. The thermal notebook uses the v0.4.0 release by default.
 To use the bundled files instead, upload the wheel and sample ZIP to the
 runtime working directory before running the cells.
 
@@ -91,18 +91,23 @@ failure leaves the previous archive intact.
 
 ```bash
 # Core SDK (downloader, calibration, ontology, radar decoding, annotations, eval & audit CLI)
-pip install git+https://github.com/maskjp/go-devkit.git
+pip install git+https://github.com/unmannedlab/go-devkit.git
 
 # Recommended extras
-pip install "great-outdoors-devkit[bag,gdrive] @ git+https://github.com/maskjp/go-devkit.git"  # ROS 1 bag reading (no ROS needed) + Google Drive downloads
-pip install "great-outdoors-devkit[torch] @ git+https://github.com/maskjp/go-devkit.git"       # PyTorch Dataset adapters
-pip install "great-outdoors-devkit[viz] @ git+https://github.com/maskjp/go-devkit.git"         # Rerun 3D multimodal viewer
-pip install "great-outdoors-devkit[mcap] @ git+https://github.com/maskjp/go-devkit.git"        # Patched ROS 2 / Foxglove MCAP export
-pip install "great-outdoors-devkit[mcp] @ git+https://github.com/maskjp/go-devkit.git"         # Model Context Protocol (MCP) server for AI agents
-pip install "great-outdoors-devkit[all] @ git+https://github.com/maskjp/go-devkit.git"         # Everything
+pip install "great-outdoors-devkit[bag,gdrive] @ git+https://github.com/unmannedlab/go-devkit.git"  # ROS 1 bag reading (no ROS needed) + Google Drive downloads
+pip install "great-outdoors-devkit[torch] @ git+https://github.com/unmannedlab/go-devkit.git"       # PyTorch Dataset adapters
+pip install "great-outdoors-devkit[viz] @ git+https://github.com/unmannedlab/go-devkit.git"         # Rerun 3D multimodal viewer
+pip install "great-outdoors-devkit[mcap] @ git+https://github.com/unmannedlab/go-devkit.git"        # Patched ROS 2 / Foxglove MCAP export
+pip install "great-outdoors-devkit[mcp] @ git+https://github.com/unmannedlab/go-devkit.git"         # Model Context Protocol (MCP) server for AI agents
+pip install "great-outdoors-devkit[all] @ git+https://github.com/unmannedlab/go-devkit.git"         # Everything
 ```
 
 ## Quickstart CLI
+
+For new downloads on POSIX, including bags and radar archives, choose a
+filesystem that supports hard links. The devkit checks before starting a
+transfer. If another process installs the same file first, the devkit
+reuses it only after verifying the expected hash.
 
 With a Hugging Face bucket sync, point `GO_DATA_ROOT` at the directory containing
 `annotations_v2/`. An empty sync folder leaves existing `annotations/` data
@@ -144,12 +149,18 @@ go-devkit eval validate odom_report.json
 go-devkit viz 2025-01-24-09-44-24_newcal --start 60 --duration 60
 ```
 
-## Upgrading to 0.3.0
+## Upgrading to 0.4.0
+
+Both annotation loaders remain offline by default. See [PyTorch batches](#pytorch-batches)
+for the new `download=True` option, v0.3.0 cache checks and tensor conversion
+after transforms. The [CPU training example](#train-a-thermal-segmentation-model-on-cpu)
+uses the official refined thermal splits. Version 0.4.0 keeps the calibration
+and export conventions introduced in v0.3.0.
 
 See the [release notes](RELEASE.md) for the migration steps and offline examples.
 
 The January YAML uses schema 2. Install this checkout with
-`python -m pip install -e .` or use the 0.3.0 wheel. Refresh a dataset root
+`python -m pip install -e .` or use the 0.4.0 wheel. Refresh a dataset root
 with `go-devkit download --task calibrations --out /path/to/data`.
 The exact winter YAML from v0.2.0 upgrades automatically. Other local changes
 and symlinks are preserved with a warning unless you pass `--overwrite`.
@@ -205,6 +216,143 @@ for frame in seq.iter_synced(modalities=("lidar", "rgb_left", "lwir", "radar"), 
         bev = frame.radar.to_cartesian(resolution_m=0.25, size_px=400)
         pts_lidar, intensities = deskew_radar_to_lidar(frame.radar, gt_traj, calib)
 ```
+
+## PyTorch batches
+
+Install this checkout with `python -m pip install -e '.[torch]'`. In the starter,
+install the bundled wheel and PyTorch as described in [the release notes](RELEASE.md).
+Both loaders work offline by default. To try one task, run its example with
+`download=True` (new since v0.3.0). This fetches the required v2 annotation
+ZIPs during dataset construction, before the DataLoader starts its workers.
+Each ZIP contains all three splits. The loader selects the requested split
+locally. Neither loader fetches ROS bags, radar data or calibrations.
+
+| Task | Approximate first download |
+| --- | ---: |
+| RGB segmentation | 1.59 GB |
+| Projected thermal segmentation | 443 MB |
+| Refined or mixed thermal segmentation | 443 MB base + 2.3 MB masks |
+| RGB captions | 782 MB |
+
+**Thermal segmentation** (CPU)
+
+```python
+from torch.utils.data import DataLoader
+from go_devkit.datasets import GOSegmentationDataset
+
+thermal = GOSegmentationDataset(
+    "./go_data", modality="lwir", split="train",
+    refined_only=True, as_torch=True, download=True,
+)
+batch = next(iter(DataLoader(thermal, batch_size=2)))
+assert batch["image"].shape == (2, 1, 512, 640)
+assert batch["mask"].shape == (2, 512, 640)
+assert batch["is_refined_mask"].all()
+```
+
+**RGB captions** (separate download)
+
+```python
+from torch.utils.data import DataLoader
+from go_devkit.datasets import GOCaptionDataset
+
+captions = GOCaptionDataset("./go_data", split="train", as_torch=True, download=True)
+texts = next(iter(DataLoader(captions, batch_size=2)))["short_caption"]
+```
+
+The downloader checks package sizes and SHA-256 hashes. Extraction uses a
+private copy of the ZIP, so allow temporary space for one extra archive.
+The extraction marker records the source hash even when you first open a
+local ZIP offline. Later runs can reuse the folder after you remove the ZIP.
+The marker cannot detect later edits to individual files.
+
+**Upgrading a v0.3.0 cache.** Keep the original ZIP beside its extraction.
+For a filename-only marker, the devkit verifies the ZIP and compares a fresh
+temporary extraction with your files before reusing them. It leaves the old
+folder unchanged. This check repeats on each opt-in call. If the base
+matches, the refined thermal preset needs only the missing 2.3 MB of masks.
+If the original ZIP is missing, restore it beside the unchanged extraction.
+If you have edited the files, select a clean root for a fresh download.
+
+For custom data or an explicit `package_dir` or `refined_mask_dir`, leave
+`download=True` off. The CLI also refuses to replace unverified extractions
+by default. Keep active bucket syncs and automatic downloads in separate
+roots.
+
+Use `refined_only=True` for the 453 training images with refined masks, or
+`use_refined_lwir=True` to keep all 1,888 training frames and use projected
+masks where refinements are missing. The default uses projected masks.
+Refinement options require `modality="lwir"`. For a custom package, pass
+`refined_mask_dir` pointing to the mask tree. Bare `lwir` and `rgb` folders
+are allowed in this tree. Explicit image folders such as `images/` are excluded.
+Refinements match by split and filename stem. Explicit split folders inside
+the package take priority. Otherwise the nearest enclosing `train`, `val`
+or `test` folder supplies the split, even when loading from a subdirectory.
+Without split labels, IDs must be unique across the entire source, including
+images missing a projected mask and incomplete manifest entries.
+
+**Changes since v0.3.0** — Caption images now support `as_torch=True`, and
+segmentation transforms run before tensor conversion. Defaults still return PIL
+images. Tensor mode requires an image for every caption. Supply PIL images,
+NumPy arrays (HW or HWC) or tensors (HW or CHW). The result is float32 CHW.
+Byte images are divided by 255. Floating-point values retain their scale.
+Apply the same geometric transform to the image and its mask, using nearest
+neighbor for masks. Mask IDs are returned as int64 HW, with void at ID 0 in GO23.
+
+## Train a thermal segmentation model on CPU
+
+This [offline example](examples/train_thermal.py) uses the v2 thermal images
+and refined masks. Install the devkit with PyTorch as above. Set
+`GO_DATA_ROOT` to the local directory containing `annotations/` or
+`annotations_v2/`. The script checks the refined sample counts and session
+assignments. It needs the full thermal packages for these splits. GO-Mini
+contains only a small training sample.
+
+```bash
+# One optimizer update on eight training images, with no files written
+python examples/train_thermal.py --smoke
+
+# Five epochs per seed and final validation. Choose a new output directory.
+python examples/train_thermal.py --out ./go-thermal
+```
+
+Both commands also accept `--root PATH` and `--threads N` (default 4).
+The full run saves `seed-0.pt`, `seed-1.pt`, `seed-2.pt` and `results.json`.
+Each checkpoint is a PyTorch state dictionary for `ThermalNet(23)`.
+The JSON includes training losses, per-class IoUs, validation pixel counts,
+timings, software versions and peak process memory where available. Pixel
+counts include void targets. The loss and evaluation metrics ignore them.
+
+**Protocol.** Train from scratch on 453 refined frames. The two-level
+encoder-decoder has 29,679 parameters and takes one thermal channel in
+[0, 1]. Resize images to 160 × 128 with antialiased bilinear interpolation
+and training labels with nearest-neighbor sampling. Shuffle each epoch.
+Use batches of eight, Adam at 0.001 and unweighted cross-entropy ignoring
+void (ID 0). After epoch five, bilinearly upsample all 23 logits to 640 × 512
+before argmax. Accumulate one devkit confusion matrix per seed over the 172
+validation frames. Include nonvoid classes with nonzero union. The 150 test
+frames are held out.
+
+**[Local reference run](examples/thermal_results.json)** on a Ryzen Threadripper
+9960X with four CPU threads, Python 3.12.13 and PyTorch 2.10.0+cpu. All data was
+already local. The reference run used go-devkit 0.4.0.
+
+| Seed | Validation mIoU | Pixel accuracy | Training | Validation |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 8.53% | 51.91% | 12.29 s | 5.00 s |
+| 1 | 11.67% | 73.77% | 12.63 s | 5.62 s |
+| 2 | 11.65% | 67.63% | 12.28 s | 4.93 s |
+
+Mean validation mIoU was **10.62%** with a sample standard deviation of
+**1.81 percentage points**. Only grass, trees, sky and snow achieved positive
+IoU. The other 15 evaluated classes scored zero. Puddle, mud and rubble had
+zero union and appear as `null`. Snow IoU ranged from 0.16% to 62.98% across
+seeds. Use this example to check the training pipeline. It performs poorly
+on most classes.
+
+The smoke command took 4.2 s. The full command took 59.8 s including startup
+and peaked at 781 MiB of process memory. The JSON times start after imports.
+Timings and scores may vary across hardware and PyTorch versions.
 
 ## AI Agent, Skill & MCP Support
 

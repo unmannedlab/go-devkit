@@ -1,5 +1,6 @@
 """The Great Outdoors (GO) Multimodal Off-Road Dataset Devkit."""
 
+from go_devkit._version import __version__
 from go_devkit.calibration import Calibration, invert_se3
 from go_devkit.config import DataPaths
 from go_devkit.geometry import (
@@ -21,8 +22,6 @@ from go_devkit.registry import (
     list_sequences,
     load_odometry_tracks,
 )
-
-__version__ = "0.3.0"
 
 __all__ = [
     "AnnotationPackage",

@@ -36,9 +36,26 @@ jobs:
           cmp samples/go-mini-v2.zip "$tmp"/great_outdoors_devkit-*/samples/go-mini-v2.zip
           cmp samples/go-calibration-v1.npz "$tmp"/great_outdoors_devkit-*/samples/go-calibration-v1.npz
           cmp notebooks/02_calibration.ipynb "$tmp"/great_outdoors_devkit-*/notebooks/02_calibration.ipynb
+          for file in examples/train_thermal.py examples/thermal_results.json; do
+            cmp "$file" "$tmp"/great_outdoors_devkit-*/"$file"
+          done
           uv venv --python ${{ matrix.python-version }} "$tmp/wheel"
           uv pip install --python "$tmp/wheel/bin/python" dist/*.whl
           cp samples/go-mini-v2.zip "$tmp/"
           cd "$tmp"
           "$tmp/wheel/bin/go-devkit" demo --root . --out gallery
           test -s gallery/scores.json
+
+  cpu-pytorch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install the devkit and CPU PyTorch
+        run: |
+          uv sync --python 3.12 --extra dev --extra gdrive
+          uv pip install --index https://download.pytorch.org/whl/cpu "torch==2.10.0+cpu"
+      - name: Run the suite with tensor support
+        run: |
+          uv run --no-sync python -c 'import torch; assert torch.version.cuda is None'
+          uv run --no-sync pytest -W error::RuntimeWarning

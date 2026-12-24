@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "great-outdoors-devkit"
-version = "0.3.0"
+version = "0.4.0"
 description = "SDK, benchmarking harness, format exporters, visualizer, and AI agent skills for The Great Outdoors (GO) Multimodal Off-Road Dataset"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -68,8 +68,8 @@ go-devkit = "go_devkit.cli:app"
 
 [project.urls]
 Homepage = "https://unmannedlab.github.io/the-great-outdoors-dataset/"
-Repository = "https://github.com/maskjp/go-devkit"
-Issues = "https://github.com/maskjp/go-devkit/issues"
+Repository = "https://github.com/unmannedlab/go-devkit"
+Issues = "https://github.com/unmannedlab/go-devkit/issues"
 Paper = "https://doi.org/10.1109/IV66570.2026.11623979"
 Dataset = "https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset"
 

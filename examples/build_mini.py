@@ -19,7 +19,7 @@ Selected unmodified images, masks and captions with new pairing metadata.
 Both cameras view the same scene from different positions. Compare thermal masks
 on the thermal image only. These training samples are for exploration.
 Rebuild with examples/build_mini.py and examples/mini_pairs.csv from
-https://github.com/maskjp/go-devkit using the four Release v2 archives.
+https://github.com/unmannedlab/go-devkit using the four Release v2 archives.
 """
 
 

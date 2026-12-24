@@ -176,3 +176,68 @@ def test_auto_caption_source(tmp_path, offline):
     result = CliRunner().invoke(app, ["eval", "caption", "--pred-json", str(pred)])
     assert result.exit_code == 0, result.exception
     assert json.loads(result.stdout)["results"]["matched_samples"] == 1
+
+
+def test_release_files_reference_same_version():
+    root = download.MINI_CHECKOUT.parents[1]
+    wheel = f"great_outdoors_devkit-{__version__}-py3-none-any.whl"
+    starter = f"v{__version__}/go-mini-starter-{__version__}.zip"
+    for name in ("README.md", "RELEASE.md"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert wheel in text and starter in text
+    calibration = json.loads((root / "notebooks/02_calibration.ipynb").read_text(encoding="utf-8"))
+    assert f"go-devkit {__version__}" in "".join(calibration["cells"][0]["source"])
+
+
+def test_repository_transfer_links():
+    import zipfile
+
+    root = download.MINI_CHECKOUT.parents[1]
+    repo = "unmannedlab/go-devkit"
+    assert (
+        download.MINI_URL
+        == f"https://raw.githubusercontent.com/{repo}/v{__version__}/samples/{MINI_FILENAME}"
+    )
+    for name in (
+        "README.md",
+        "RELEASE.md",
+        "CITATION.cff",
+        "pyproject.toml",
+        ".agents/plugins/go-devkit/plugin.json",
+        "notebooks/01_thermal_labels.ipynb",
+    ):
+        assert f"https://github.com/{repo}" in (root / name).read_text(encoding="utf-8")
+    with zipfile.ZipFile(download.MINI_CHECKOUT) as z:
+        assert f"https://github.com/{repo}" in z.read("NOTICE.txt").decode()
+
+
+def test_mini_reuses_verified_older_zip(tmp_path, monkeypatch):
+    import zipfile
+
+    archive = tmp_path / MINI_FILENAME
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("NOTICE.txt", b"prior notice")
+        z.writestr("data", b"unchanged")
+    data = archive.read_bytes()
+    monkeypatch.setattr(download, "_PRE_TRANSFER_MINI_SIZE", len(data))
+    monkeypatch.setattr(download, "_PRE_TRANSFER_MINI_SHA256", hashlib.sha256(data).hexdigest())
+    monkeypatch.setattr(download, "download_url", lambda *a, **k: pytest.fail("unexpected fetch"))
+    folder = download_mini(tmp_path)
+    assert (folder / "data").read_bytes() == b"unchanged"
+    assert archive.read_bytes() == data
+
+
+def test_pre_transfer_extraction_without_zip(tmp_path, monkeypatch, offline):
+    target = download_mini(tmp_path)
+    (tmp_path / MINI_FILENAME).unlink()
+    old_notice = b"earlier repository notice"
+    (target / "NOTICE.txt").write_bytes(old_notice)
+    monkeypatch.setattr(
+        download, "_PRE_TRANSFER_NOTICE_SHA256", hashlib.sha256(old_notice).hexdigest()
+    )
+    (target / download.EXTRACT_COMPLETE_MARKER).write_bytes(f"source={MINI_FILENAME}\n".encode())
+    assert download_mini(tmp_path) == target
+    assert (target / "NOTICE.txt").read_bytes() == old_notice
+    (target / "manifest.json").write_text("local edits")
+    with pytest.raises(ValueError, match="Cannot verify"):
+        download_mini(tmp_path)
