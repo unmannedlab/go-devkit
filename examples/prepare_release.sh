@@ -17,7 +17,7 @@ cp "dist/great_outdoors_devkit-$version-py3-none-any.whl" \
    samples/go-mini-v2.zip samples/go-calibration-v1.npz \
    examples/train_thermal.py examples/thermal_results.json \
    notebooks/01_thermal_labels.ipynb notebooks/02_calibration.ipynb \
-   src/go_devkit/registry/calib_{2024,2025}.yaml "$assets/"
+   src/go_devkit/registry/calib_{2024,2025,refined}.yaml "$assets/"
 cd "$assets"
 unzip -tq "$starter"
 unzip -p "$starter" calibration.html > calibration.html
@@ -32,8 +32,11 @@ done
 for file in sequences.yaml annotations.yaml annotation_ranges.json; do
     unzip -p ./*.whl "go_devkit/registry/$file" | cmp "../../src/go_devkit/registry/$file" -
 done
-for year in 2024 2025; do
+for year in 2024 2025 refined; do
     unzip -p ./*.whl "go_devkit/registry/calib_$year.yaml" | cmp "calib_$year.yaml" -
 done
 sha256sum *.whl *.tar.gz *.zip *.ipynb *.npz *.yaml *.html *.py *.json > SHA256SUMS
 sha256sum -c SHA256SUMS
+for file in ../../src/go_devkit/registry/radar_rows/*.npz; do
+    unzip -p ./*.whl "go_devkit/registry/radar_rows/$(basename "$file")" | cmp "$file" -
+done

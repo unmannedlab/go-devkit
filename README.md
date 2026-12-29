@@ -7,13 +7,15 @@ Pure-Python SDK, official benchmark evaluation suite, format exporters, Rerun vi
 - **Paper**: *GO: The Great Outdoors Multimodal Dataset*, 2026 IEEE Intelligent Vehicles Symposium (IV), pp. 1496–1502 ([DOI: 10.1109/IV66570.2026.11623979](https://doi.org/10.1109/IV66570.2026.11623979), [arXiv:2501.19274](https://arxiv.org/abs/2501.19274))
 - **Hugging Face Bucket**: `hf://buckets/maskjp/the-great-outdoors-dataset`
 
+[New in 0.6.0 · Fused trajectories and sensor calibration](#fused-trajectories-and-sensor-calibration)
+
 ## Try GO-Mini
 
 See what changes when a person corrects projected thermal labels. The gallery
 compares RGB, thermal images, semantic masks and captions across **12 training
 scenes** from spring and winter. It runs on a CPU without ROS, a GPU or an API key.
 
-[Download the starter bundle](https://github.com/unmannedlab/go-devkit/releases/download/v0.5.0/go-mini-starter-0.5.0.zip) · [Open in Colab](https://colab.research.google.com/github/unmannedlab/go-devkit/blob/v0.5.0/notebooks/01_thermal_labels.ipynb)
+[Download the starter bundle](https://github.com/unmannedlab/go-devkit/releases/download/v0.6.0/go-mini-starter-0.6.0.zip) · [Open in Colab](https://colab.research.google.com/github/unmannedlab/go-devkit/blob/v0.6.0/notebooks/01_thermal_labels.ipynb)
 
 From this checkout, use Python 3.10 or newer in a virtual environment.
 
@@ -28,7 +30,7 @@ of 327,680 valid pixels changed (7.32%)** and **0.586917 mean IoU** in
 `go-demo/scores.json`. These numbers measure agreement between annotations on
 one selected frame. Model evaluation uses the full official splits.
 
-Explore the [notebook](https://github.com/unmannedlab/go-devkit/blob/v0.5.0/notebooks/01_thermal_labels.ipynb)
+Explore the [notebook](https://github.com/unmannedlab/go-devkit/blob/v0.6.0/notebooks/01_thermal_labels.ipynb)
 in `notebooks/01_thermal_labels.ipynb` or run this example.
 
 ```python
@@ -41,17 +43,17 @@ print(sample["short_caption"])
 print(compare_masks(sample["projected"], sample["refined"]))
 ```
 
-The [7.49 MB archive](https://raw.githubusercontent.com/unmannedlab/go-devkit/v0.5.0/samples/go-mini-v2.zip) is separate from the Python wheel.
+The [7.49 MB archive](https://raw.githubusercontent.com/unmannedlab/go-devkit/v0.6.0/samples/go-mini-v2.zip) is separate from the Python wheel.
 An editable checkout uses its local copy. Otherwise the devkit looks for
 `go-mini-v2.zip` under `$GO_DATA_ROOT` (default `~/go_dataset`) and downloads
-the SHA-256 verified sample from the `v0.5.0` GitHub tag if missing.
+the SHA-256 verified sample from the `v0.6.0` GitHub tag if missing.
 The checkout and source distribution include the archive in `samples/`. To use
 an offline wheel, put the ZIP in the data root first. You can also prefetch with `go-devkit download --task mini`.
 Mini is extracted into its own directory, separate from full training data.
 
 For a custom cache and output directory, run
 `go-devkit demo --root ./data --out ./gallery`. Re-running it refreshes the generated
-gallery and scores. The [sample notes](https://github.com/unmannedlab/go-devkit/blob/v0.5.0/samples/README.md) cover licensing,
+gallery and scores. The [sample notes](https://github.com/unmannedlab/go-devkit/blob/v0.6.0/samples/README.md) cover licensing,
 selection, integrity and rebuilding.
 
 ### Check a camera calibration
@@ -75,11 +77,11 @@ commands in the extracted directory.
 Use a Python environment with the dependencies installed for offline use.
 
 ```bash
-python -m pip install ./great_outdoors_devkit-0.5.0-py3-none-any.whl
+python -m pip install ./great_outdoors_devkit-0.6.0-py3-none-any.whl
 go-devkit demo --root . --out regenerated
 ```
 
-In Colab, select **Run all**. The thermal notebook uses the v0.5.0 release by default.
+In Colab, select **Run all**. The thermal notebook uses the v0.6.0 release by default.
 To use the bundled files instead, upload the wheel and sample ZIP to the
 runtime working directory before running the cells.
 
@@ -182,7 +184,7 @@ corresponding ranges from a local ZIP when present. If a range differs,
 the CLI preserves the ZIP and fetches the remaining ranges separately.
 The server must support exact HTTP byte ranges. The CLI stops on a full response to a
 split request. It checks each range and the extracted file tree against the
-[bundled index](https://github.com/unmannedlab/go-devkit/blob/v0.5.0/src/go_devkit/registry/annotation_ranges.json). To regenerate
+[bundled index](https://github.com/unmannedlab/go-devkit/blob/v0.6.0/src/go_devkit/registry/annotation_ranges.json). To regenerate
 the index from the four official ZIPs, run
 `python examples/build_split_index.py /path/to/annotations_v2` in the source checkout.
 Extraction uses temporary storage for compressed ranges and a working copy
@@ -230,21 +232,67 @@ fail on those too. The `bytes` field is the full payload size before cache
 reuse, or `null` for unknown sizes. The `exists` field records destination
 presence and does not imply verification.
 
-## Upgrading to 0.5.0
+## Fused trajectories and sensor calibration
 
-Install the new wheel with its dependencies, including `filelock`.
-All 17 public ROS bags and 16 radar archives now use Hugging Face links.
-Use [single-split downloads](#download-one-split-resume-and-verify) to
-fetch a subset. Pass the printed split root to a loader with its default
-offline settings. The existing `download=True` option still fetches whole
-annotation packages. Existing verified GO-Mini and v2 ZIPs remain usable.
+[GO trajectories v4.0.0, 79 MB](https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/trajectories/v4.0.0/GO_trajectories_v4.0.0.zip) · [SHA-256](https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/trajectories/v4.0.0/GO_trajectories_v4.0.0.zip.sha256) · [Optional calibration YAML](https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/calibration/v0.6.0/calib_refined.yaml)
 
-The [CPU training example](#train-a-thermal-segmentation-model-on-cpu)
-uses the full thermal packages. Calibration and export conventions are
-unchanged. See the [release notes](RELEASE.md) for upgrade details.
+These experimental poses cover 11 January 2025 recordings and six April 2024
+recordings. Use them for development and qualitative analysis. Absolute accuracy
+is unverified. All poses have scoring disabled. The GPS-based trajectory loader
+and benchmark inputs remain separate.
+
+```bash
+go-devkit download --task trajectories --out ./go_data
+go-devkit verify --task trajectories --strict --root ./go_data
+go-devkit download --task calibrations --out ./go_data
+```
+
+The first command prints a directory containing `OPEN.html` for offline plots,
+`recordings.csv`, masks, TUM files, a standalone reader and audit results.
+The devkit checks the ZIP on download and verifies each data file as it is read.
+A manual unzip also works if you pass the parent of `GO_trajectories_v4.0.0` as
+`root`. No ROS bags are needed for this example.
+
+```python
+from go_devkit import Calibration
+from go_devkit.trajectories import FusedTrajectory
+
+name = "2025-01-24-13-07-50_newcal"
+track = FusedTrajectory(name, root="./go_data")
+for segment in track.segments:
+    first = track.at_us(segment[0].epoch_us)
+    print(first.epoch_us, first.xyz_m, first.xyzw, first.status, len(segment))
+
+calib = Calibration.for_sequence(name, refined=True)
+print(calib.get_transform(calib.reference_frame, "lester/lwir_front_link"))
+print(calib.cameras["lwir"].shutter)
+```
+
+- Use the exact bag ID for both APIs. The trajectory reader also accepts the
+  short labels in `recordings.csv`. `at_us` takes integer LiDAR header
+  microseconds. Poses map `lester/ouster_center_link` into each campaign's own
+  east, north, up frame in metres. See `frames.json` before comparing years.
+- The default reader selects 64,786 preview poses. Set `include_diagnostic=True`
+  to include 95,371 more estimates with warnings. The TUM files contain both.
+  All 635 damaged headers remain empty. Draw each segment separately.
+  `track.dense(i)` iterates the nominal 100 Hz model for segment i.
+  Gaps remain open. Never use model samples as verified point firing times.
+- The calibration overlay ([SHA-256](https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/calibration/v0.6.0/calib_refined.yaml.sha256))
+  is bundled in the wheel. Use `refined=True` explicitly. The default uses the
+  original campaign files. Read `calib.raw["refinement"]` for recording versus
+  campaign estimates. Radar height and tilt, IMU translation and accelerometer
+  axes were outside the fit. April LiDAR row errors can bias camera estimates.
+  The optional point correction in the trajectory ZIP applies only to raw points.
+  See [motion compensation](#motion-compensation-and-rolling-shutter) for timing.
+
+## Upgrading to 0.6.0
+
+Use the [release notes](RELEASE.md) to check changes to synchronized radar
+and GPS timing. The default calibration still uses the campaign YAMLs.
+Verified GO-Mini and annotation downloads remain usable.
 
 The January YAML uses schema 2. Install this checkout with
-`python -m pip install -e .` or use the 0.5.0 wheel. Refresh a dataset root
+`python -m pip install -e .` or use the 0.6.0 wheel. Refresh a dataset root
 with `go-devkit download --task calibrations --out /path/to/data`.
 The exact winter YAML from v0.2.0 upgrades automatically. Other local changes
 and symlinks are preserved with a warning unless you pass `--overwrite`.

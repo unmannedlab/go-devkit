@@ -74,6 +74,8 @@ class Asset:
         return "verified"
 
     def resume(self, paths):
+        if self.kind == "trajectories":
+            return dl.download_trajectories(paths.root)
         if self.split:
             return install_split(paths, dl.get_annotation(self.key), self.split)
         if self.path.is_file() and not self.path.is_symlink():
@@ -149,6 +151,7 @@ def _calibrations(paths):
     for src in (
         REGISTRY_DIR / "calib_2024.yaml",
         REGISTRY_DIR / "calib_2025.yaml",
+        REGISTRY_DIR / "calib_refined.yaml",
         *sorted((REGISTRY_DIR / "radar_sync").glob("*.csv")),
     ):
         base = paths.calibration_dir
@@ -162,6 +165,13 @@ def _calibrations(paths):
 def selection(paths, task, sequences, annotations, bag, radar, split):
     """With no selector, enumerate the known local cache without scanning arbitrary files."""
     mini = Asset("mini", "mini", paths.root / dl.MINI_FILENAME, dl.MINI_SIZE, dl.MINI_SHA256)
+    trajectories = Asset(
+        "trajectories",
+        dl.TRAJECTORY_VERSION,
+        paths.root / "trajectories" / dl.TRAJECTORY_VERSION / dl.TRAJECTORY_FILENAME,
+        dl.TRAJECTORY_SIZE,
+        dl.TRAJECTORY_SHA256,
+    )
     if task is not None and (sequences or annotations):
         raise ValueError("Do not combine --task with --sequence or --annotation.")
     if not sequences and (not bag or radar):
@@ -175,7 +185,9 @@ def selection(paths, task, sequences, annotations, bag, radar, split):
         bag, radar = spec.get("include_bag", True), spec.get("include_radar", False)
     if split is not None and (split not in SPLITS or sequences or not annotations):
         raise ValueError("--split requires an annotation task or key and train, val or test.")
-    if task == "mini":
+    if task == "trajectories":
+        yield trajectories
+    elif task == "mini":
         yield mini
     elif task == "calibrations":
         yield from _calibrations(paths)
@@ -187,6 +199,7 @@ def selection(paths, task, sequences, annotations, bag, radar, split):
             yield from _raw(paths, seq, bag, radar)
     else:
         yield mini
+        yield trajectories
         yield from _calibrations(paths)
         for which in (None, *SPLITS):
             if which and not (paths.root / "splits" / which / "annotations").is_dir():

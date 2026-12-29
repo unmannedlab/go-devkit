@@ -440,7 +440,7 @@ def sync_bundled_calibrations(paths: DataPaths, *, overwrite: bool = False) -> l
     """Copy bundled calibration YAMLs and radar sync CSVs into `$GO_DATA_ROOT/calibration/`."""
     paths.calibration_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
-    for fname in ("calib_2024.yaml", "calib_2025.yaml"):
+    for fname in ("calib_2024.yaml", "calib_2025.yaml", "calib_refined.yaml"):
         dst = paths.calibration_dir / fname
         src = REGISTRY_DIR / fname
         if not overwrite and (dst.exists() or dst.is_symlink()):
@@ -691,7 +691,49 @@ def download_mini(
     return extract_zip(archive, target, overwrite=overwrite, verified_sha256=digest)
 
 
+TRAJECTORY_VERSION = "v4.0.0"
+TRAJECTORY_FOLDER = f"GO_trajectories_{TRAJECTORY_VERSION}"
+TRAJECTORY_FILENAME = TRAJECTORY_FOLDER + ".zip"
+TRAJECTORY_SIZE = 79_000_939
+TRAJECTORY_SHA256 = "d32d4b709054fea8cd773beaa66a5d6638f0c514049bebcf1343c73f8c88bd0c"
+TRAJECTORY_URL = (
+    "https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/"
+    f"trajectories/{TRAJECTORY_VERSION}/{TRAJECTORY_FILENAME}"
+)
+
+
+def download_trajectories(
+    root: str | Path | None = None, *, extract: bool = True, overwrite: bool = False
+) -> Path:
+    """Fetch the experimental fused trajectories independently of bags and GPS labels."""
+    base = DataPaths.resolve(root).root / "trajectories" / TRAJECTORY_VERSION
+    archive = base / TRAJECTORY_FILENAME
+    target = base / "unpacked"
+    if extract and (
+        target.is_symlink()
+        or (target.exists() and not (target / EXTRACT_COMPLETE_MARKER).is_file())
+    ):
+        raise FileExistsError(f"Refusing to replace unmanaged directory {target}.")
+    download_url(
+        TRAJECTORY_URL,
+        archive,
+        expected_sha256=TRAJECTORY_SHA256,
+        expected_size=TRAJECTORY_SIZE,
+        overwrite=overwrite,
+    )
+    if not extract:
+        return archive
+    folder = extract_zip(archive, target, overwrite=overwrite, verified_sha256=TRAJECTORY_SHA256)
+    payload = folder / TRAJECTORY_FOLDER
+    if not (payload / "recordings.csv").is_file():
+        raise ValueError(
+            f"Missing recording index in {payload}. Restore the verified ZIP extraction."
+        )
+    return payload
+
+
 TASK_PRESETS: dict[str, dict[str, object]] = {
+    "trajectories": {},
     "mini": {},
     "rgb-seg": {"annotations": ["rgb_segmentation"]},
     "thermal-segmentation": {"annotations": ["lwir_segmentation", "lwir_segmentation_refined"]},
@@ -724,6 +766,9 @@ def download_task(
     if task not in TASK_PRESETS:
         raise ValueError(f"Unknown task preset '{task}'. Available: {sorted(TASK_PRESETS)}")
     paths = DataPaths.resolve(root)
+    if task == "trajectories":
+        folder = download_trajectories(root, extract=extract, overwrite=overwrite)
+        return {"root": str(paths.root), "task": task, "trajectories": str(folder)}
     if task == "mini":
         mini = download_mini(root, extract=extract, overwrite=overwrite)
         return {"root": str(paths.root), "task": task, "mini": str(mini)}
