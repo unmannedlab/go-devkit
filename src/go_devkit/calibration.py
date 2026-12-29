@@ -5,13 +5,16 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import yaml
 from scipy.spatial.transform import Rotation
 
 from go_devkit.registry import REGISTRY_DIR, get_sequence, normalize_sequence_name
+
+if TYPE_CHECKING:
+    from go_devkit.refined import CameraRefinement
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,8 @@ class RadarSpecs:
     oxford_header_cols: int
     oxford_png_sweep_start_offset_s: float
     raw_fftdata_header_offset_s: float
+    range_offset_m: float = 0.0  # add to bin centres. Constant electronic delay
+    doppler_range_s: float = 0.0  # add this times the closing speed. FMCW range-Doppler coupling
 
 
 @dataclass(frozen=True)
@@ -61,6 +66,14 @@ class Calibration:
         self.raw = data
         self.tf_profile = data.get("tf_profile")
         self.tf_provisional = data.get("tf_provisional", False)
+        self.cameras: dict[str, CameraRefinement] = {}  # only filled when refined
+        # MicroStrain stamp + this = LiDAR point clock. Only known when refined (about -5 ms).
+        self.imu_time_offset_s: float = 0.0
+        if "refinement" in data:
+            from go_devkit.refined import camera_refinements
+
+            self.cameras = camera_refinements(data["refinement"])
+            self.imu_time_offset_s = float(data["refinement"].get("imu", {}).get("time_offset_s", 0.0))
         self.campaign: str = str(data["campaign"])
         self.description: str = str(data.get("description", ""))
         self.reference_frame: str = str(data.get("reference_frame", "lester/ouster_center_link"))
@@ -83,6 +96,8 @@ class Calibration:
             oxford_header_cols=int(specs_d["oxford_header_cols"]),
             oxford_png_sweep_start_offset_s=float(ts_d["oxford_png_sweep_start_offset_s"]),
             raw_fftdata_header_offset_s=float(ts_d["raw_fftdata_header_offset_s"]),
+            range_offset_m=float(radar_d.get("range_model", {}).get("range_offset_m", 0.0)),
+            doppler_range_s=float(radar_d.get("range_model", {}).get("doppler_range_s", 0.0)),
         )
         self.T_lidar_radar: np.ndarray = np.asarray(
             radar_d["T_lidar_radar"]["matrix_4x4"], dtype=np.float64
@@ -173,8 +188,12 @@ class Calibration:
         return cls.from_yaml(path)
 
     @classmethod
-    def for_sequence(cls, sequence_name: str) -> "Calibration":
-        """Resolve the released sequence or the exact unsuffixed original recording."""
+    def for_sequence(cls, sequence_name: str, *, refined: bool = False) -> "Calibration":
+        """Resolve the released sequence or the exact unsuffixed original recording.
+
+        refined: apply the per-recording refinement, see :mod:`go_devkit.refined`. Its time offsets
+        lead to the clock of the LiDAR points, so use motion-compensated odometry with it.
+        """
         try:
             seq = get_sequence(sequence_name)
             filename = seq.bag
@@ -185,7 +204,12 @@ class Calibration:
             except KeyError:
                 raise KeyError(f"Unknown sequence {sequence_name!r}") from None
             filename = stem + ".bag"
-        return cls.from_yaml(seq.calibration_file, bag_name=filename)
+        calib = cls.from_yaml(seq.calibration_file, bag_name=filename)
+        if not refined:
+            return calib
+        from go_devkit.refined import apply_refinement, refinement_for
+
+        return cls(apply_refinement(calib.raw, refinement_for(filename), calib.get_transform))
 
     @property
     def frames(self) -> list[str]:
@@ -256,6 +280,7 @@ class Calibration:
             "geometry_note": self.raw.get("geometry_note"),
             "tf_bag": self.raw.get("tf_bag"),
             "tf_provisional": self.tf_provisional,
+            "refined": "refinement" in self.raw,
             "reference_frame": self.reference_frame,
             "frames": self.frames,
             "T_lidar_radar_xyz_m": self.T_lidar_radar[:3, 3].round(5).tolist(),

@@ -62,7 +62,9 @@ def export_oxford_radar_sequence(
         radar_dir.mkdir(parents=True, exist_ok=True)
 
         timestamps_lines: list[str] = []
+        durations_us: dict[str, int] = {}
         exported = 0
+        measured = True
         specs = seq.calib.radar_specs
 
         total = min(len(arc), max_scans) if max_scans else len(arc)
@@ -72,10 +74,15 @@ def export_oxford_radar_sequence(
             if max_scans is not None and exported >= max_scans:
                 break
             n_az, n_bins = scan.polar.shape
+            measured &= scan.row_times_s is not None
             img = np.zeros((n_az, specs.oxford_header_cols + n_bins), dtype=np.uint8)
 
             if clock_l == "lidar":
                 row_ts_s = scan.row_timestamps_lidar(seq.calib)
+                row_ts_us = np.round(row_ts_s * 1e6).astype("<u8")
+                file_stamp_us = int(row_ts_us[-1])
+            elif scan.row_times_s is not None:
+                row_ts_s = scan.row_timestamps_lidar(seq.calib) - specs.raw_fftdata_header_offset_s
                 row_ts_us = np.round(row_ts_s * 1e6).astype("<u8")
                 file_stamp_us = int(row_ts_us[-1])
             else:
@@ -91,6 +98,9 @@ def export_oxford_radar_sequence(
                 ).astype("<u8")
 
             img[:, :8] = np.frombuffer(row_ts_us.tobytes(), dtype=np.uint8).reshape(n_az, 8)
+            if scan.row_times_s is not None:
+                # A sweep with lost packets spans less or more than the nominal 0.25 s.
+                durations_us[str(file_stamp_us)] = int(row_ts_us.max()) - int(row_ts_us.min())
 
             # Invert ROS CCW convention back to raw Navtech CW encoder ticks
             az_raw = (
@@ -139,6 +149,10 @@ def export_oxford_radar_sequence(
             "clock": clock_l,
             "lidar_offset_already_applied": clock_l == "lidar",
             "exported_scans": exported,
+            # Tells RadarArchive to trust the per-row stamps in PNG columns 0-7
+            "row_times": "measured" if measured and exported else "nominal",
+            # First to last row of each image, so that sweep midpoints need no image decoding
+            "sweep_duration_us": durations_us if measured and exported else {},
             "gt_exported": gt_written,
             "ref_lla": list(ref_lla) if ref_lla is not None else None,
             "calibration": seq.calib.summary_dict(),

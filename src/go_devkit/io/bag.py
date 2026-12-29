@@ -36,6 +36,7 @@ TOPIC_MAP = {
     "imu_raw": "/lester/imu/data_raw",
     "odom": "/lester/odom",
     "gps": "/lester/fix",
+    "gps_time": "/lester/time_reference",
     "ublox_gps": "/lester/ublox/fix",
     "rgb_left": "/lester/stereo_left/image_rect_color/compressed",
     "rgb_right": "/lester/stereo_right/image_rect_color/compressed",
@@ -47,6 +48,51 @@ TOPIC_MAP = {
     "lwir_info": "/lester/lwir_front/camera_info",
     "radar_fft": "/Navtech/FFTData",
 }
+
+def steady_gps_times(
+    arrival_s: np.ndarray,
+    reference_arrival_s: np.ndarray,
+    reference_utc_s: np.ndarray,
+    all_arrival_s: np.ndarray | None = None,
+) -> np.ndarray:
+    """Replace jittery GPS arrival stamps by the receiver's own measurement times.
+
+    ``/lester/fix`` is stamped on arrival, 70 to 130 ms after the measurement. The matching
+    ``/lester/time_reference`` message holds the measurement time. The median delay is added back,
+    so offsets calibrated against arrival stamps stay valid. Returns the input if most fixes have
+    no plausible reference.
+
+    all_arrival_s: arrival stamps of every valid fix of the recording, when ``arrival_s`` is a
+    subset chosen by quality. The median delay is then taken over all of them, which is what the
+    calibrated offsets refer to: the delay of the good fixes alone differs by up to 14 ms.
+    """
+    t = np.asarray(arrival_s, dtype=np.float64)
+    ref = np.asarray(reference_arrival_s, dtype=np.float64)
+    utc = np.asarray(reference_utc_s, dtype=np.float64)
+    if t.size == 0 or ref.size == 0:
+        return t
+    order = np.argsort(ref, kind="stable")
+    ref, utc = ref[order], utc[order]
+
+    def pair(t: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        if ref.size > 1:
+            i = np.clip(np.searchsorted(ref, t), 1, ref.size - 1)
+            i = np.where(np.abs(ref[i - 1] - t) <= np.abs(ref[i] - t), i - 1, i)
+        else:
+            i = np.zeros(t.size, int)
+        delay = t - utc[i]
+        return i, delay, (np.abs(ref[i] - t) < 1e-3) & (delay > 0) & (delay < 0.5)
+
+    i, delay, paired = pair(t)
+    if paired.mean() < 0.9:
+        return t
+    median = np.median(delay[paired])
+    if all_arrival_s is not None and np.size(all_arrival_s):
+        _, all_delay, all_paired = pair(np.asarray(all_arrival_s, dtype=np.float64))
+        if all_paired.mean() >= 0.9:
+            median = np.median(all_delay[all_paired])
+    return np.where(paired, utc[i] + median, t)
+
 
 CAMERA_FRAME_MAP = {
     "rgb_left": "lester/stereo_left_link",
@@ -83,6 +129,36 @@ def header_stamp_ns(msg: Any, fallback_ns: int) -> int:
 def header_stamp_sec(msg: Any, fallback_ns: int) -> float:
     """Return ROS message header timestamp in seconds, falling back to bag receive time."""
     return float(header_stamp_ns(msg, fallback_ns)) * 1e-9
+
+
+def decode_point_offsets_s(msg: Any) -> np.ndarray | None:
+    """Seconds from the header stamp to each valid point, in the order of ``decode_pointcloud2``.
+
+    Ouster ``t`` counts nanoseconds from the scan start. ``rel_time`` from ``decode_pointcloud2``
+    is rescaled to 0..1 and cannot be turned back into seconds, which motion compensation needs.
+    """
+    fields = {f.name: f for f in getattr(msg, "fields", ())}
+    if "t" not in fields:
+        return None
+    n = int(msg.width) * int(msg.height)
+    if fields["t"].datatype != 6:
+        raise ValueError("Expected Ouster point times as uint32 nanoseconds")
+    endian = ">" if msg.is_bigendian else "<"
+    dtype = np.dtype(
+        {
+            "names": ["x", "y", "z", "t"],
+            "formats": [
+                f"{endian}{np.dtype(_PF_DTYPE[fields[k].datatype]).str[1:]}"
+                for k in ("x", "y", "z", "t")
+            ],
+            "offsets": [int(fields[k].offset) for k in ("x", "y", "z", "t")],
+            "itemsize": int(msg.point_step),
+        }
+    )
+    buf = np.frombuffer(msg.data, dtype=dtype, count=n)
+    xyz = np.column_stack((buf["x"], buf["y"], buf["z"])).astype(np.float64)
+    valid = np.isfinite(xyz).all(axis=1) & (np.linalg.norm(xyz, axis=1) > 0.1)
+    return buf["t"][valid].astype(np.float64) * 1e-9
 
 
 def decode_pointcloud2(msg: Any) -> tuple[np.ndarray, np.ndarray | None, np.ndarray | None]:
@@ -149,6 +225,7 @@ class LidarFrame:
     xyz: np.ndarray
     intensity: np.ndarray | None = None
     rel_times: np.ndarray | None = None
+    time_offsets_s: np.ndarray | None = None  # seconds after timestamp_s, for deskew_lidar
 
 
 @dataclass
@@ -263,8 +340,12 @@ class GOSequence:
                 "topics": topics,
             }
 
-    def read_camera_intrinsics(self) -> dict[str, CameraIntrinsics]:
-        """Extract first CameraInfo message for each camera stream in the bag."""
+    def read_camera_intrinsics(self, *, published: bool = False) -> dict[str, CameraIntrinsics]:
+        """Extract first CameraInfo message for each camera stream in the bag.
+
+        With a refined calibration the focal lengths in ``P`` are the refined ones, so that they
+        match its camera poses. published=True returns the recorded camera info unchanged.
+        """
         AnyReader = _require_rosbags()
         bag = self.require_bag()
         info_topics = {
@@ -292,6 +373,10 @@ class GOSequence:
                 )
                 if len(found) == len(conns):
                     break
+        if not published:
+            for cam, refinement in self.calib.cameras.items():
+                if cam in found:
+                    found[cam] = refinement.intrinsics(found[cam])
         return found
 
     def load_rtk_gt_trajectory(
@@ -333,11 +418,17 @@ class GOSequence:
         lons: list[float] = []
         alts: list[float] = []
 
+        ref_t: list[float] = []
+        ref_utc: list[float] = []
+        all_gps_t: list[float] = []  # every valid fix, before the quality filter
+
         imu_t: list[float] = []
         imu_q: list[list[float]] = []
 
         with AnyReader([bag]) as reader:
             wanted = {gps_topic}
+            if gps_topic == TOPIC_MAP["gps"]:
+                wanted.add(TOPIC_MAP["gps_time"])
             if use_imu_orientation:
                 wanted.add(TOPIC_MAP["imu"])
             conns = [c for c in reader.connections if c.topic in wanted]
@@ -353,6 +444,7 @@ class GOSequence:
                         continue
                     if abs(lat) <= 1e-6 and abs(lon) <= 1e-6:
                         continue
+                    all_gps_t.append(t)
                     cov_type = int(getattr(msg, "position_covariance_type", 0))
                     if cov_type > 0 and max_horizontal_std_m is not None:
                         cov = np.asarray(msg.position_covariance, dtype=np.float64).ravel()
@@ -364,6 +456,9 @@ class GOSequence:
                     lats.append(lat)
                     lons.append(lon)
                     alts.append(alt)
+                elif conn.topic == TOPIC_MAP["gps_time"]:
+                    ref_t.append(t)
+                    ref_utc.append(msg.time_ref.sec + msg.time_ref.nanosec * 1e-9)
                 elif conn.topic == TOPIC_MAP["imu"]:
                     ori_cov = getattr(msg, "orientation_covariance", None)
                     if ori_cov is not None and len(ori_cov) > 0 and float(ori_cov[0]) < 0.0:
@@ -379,6 +474,13 @@ class GOSequence:
                 f"No valid RTK GPS fixes found on {gps_topic} in {bag} "
                 f"(max_horizontal_std_m={max_horizontal_std_m})."
             )
+
+        # Two fixes of one measurement would give two poses at the same time: keep the first.
+        times, keep = np.unique(
+            steady_gps_times(gps_t, ref_t, ref_utc, all_gps_t), return_index=True
+        )
+        gps_t = times.tolist()
+        lats, lons, alts = ([v[k] for k in keep] for v in (lats, lons, alts))
 
         orientations_R: np.ndarray | None = None
         if use_imu_orientation and len(imu_t) >= 2:
@@ -433,6 +535,7 @@ class GOSequence:
                         xyz=xyz,
                         intensity=intensity,
                         rel_times=rel_t,
+                        time_offsets_s=decode_point_offsets_s(msg),
                     )
                 idx += 1
 
@@ -463,6 +566,7 @@ class GOSequence:
                 )
             want_radar = False
         radar_arc = self.open_radar() if want_radar else None
+        radar_mid = radar_arc.midpoints_lidar() if radar_arc is not None else np.empty(0)
         intrinsics = self.read_camera_intrinsics() if cam_mods else {}
 
         topic_to_cam = {TOPIC_MAP[m]: m for m in cam_mods}
@@ -501,18 +605,12 @@ class GOSequence:
                 while buf and buf[0][0] < cutoff:
                     buf.popleft()
 
-            if radar_arc is not None:
-                # Radar sweep midpoint in LiDAR clock is t_png + dt_start + 0.5 * sweep_duration
-                specs = self.calib.radar_specs
-                mid_offset = -0.5 * specs.sweep_duration_s
-                if radar_arc.clock != "lidar":
-                    mid_offset += specs.raw_fftdata_header_offset_s
-                r_query = lf.timestamp_s - mid_offset
-                r_idx = radar_arc.find_nearest_index(r_query, max_diff_s=max_sync_diff_s)
-                if r_idx is not None:
-                    scan = radar_arc[r_idx]
-                    frame.radar = scan
-                    frame.radar_sync_delta_s = float((scan.timestamp_s + mid_offset) - lf.timestamp_s)
+            # Compare the LiDAR stamp with the middle of each sweep, on the LiDAR clock
+            if radar_arc is not None and radar_mid.size:
+                r_idx = int(np.argmin(np.abs(radar_mid - lf.timestamp_s)))
+                if abs(radar_mid[r_idx] - lf.timestamp_s) <= max_sync_diff_s:
+                    frame.radar = radar_arc[r_idx]
+                    frame.radar_sync_delta_s = float(radar_mid[r_idx] - lf.timestamp_s)
             return frame
 
         try:
@@ -541,7 +639,8 @@ class GOSequence:
                         if in_window:
                             if lidar_idx % max(1, int(stride)) == 0:
                                 xyz, intensity, rel_t = decode_pointcloud2(msg)
-                                pending_lidar.append(LidarFrame(t, xyz, intensity, rel_t))
+                                offsets = decode_point_offsets_s(msg)
+                                pending_lidar.append(LidarFrame(t, xyz, intensity, rel_t, offsets))
                             lidar_idx += 1
 
                     # Flush LiDAR frames whose lookahead window has elapsed

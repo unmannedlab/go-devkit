@@ -12,6 +12,12 @@ from go_devkit.geometry import (
 from go_devkit.io.bag import GOSequence
 from go_devkit.io.radar import RadarArchive, RadarScan
 from go_devkit.io.trajectory import Trajectory
+from go_devkit.motion import (
+    ShutterModel,
+    densify_with_gyro,
+    deskew_lidar,
+    project_world_to_rectified,
+)
 from go_devkit.ontology import Ontology
 from go_devkit.registry import (
     AnnotationPackage,
@@ -32,8 +38,11 @@ __all__ = [
     "RadarArchive",
     "RadarScan",
     "SequenceMeta",
+    "ShutterModel",
     "Trajectory",
     "__version__",
+    "densify_with_gyro",
+    "deskew_lidar",
     "deskew_radar_to_lidar",
     "get_annotation",
     "get_sequence",
@@ -43,5 +52,6 @@ __all__ = [
     "load_odometry_tracks",
     "polar_to_cartesian_bev",
     "project_points_to_camera",
+    "project_world_to_rectified",
     "transform_points",
 ]

@@ -301,6 +301,61 @@ for frame in seq.iter_synced(modalities=("lidar", "rgb_left", "lwir", "radar"), 
         pts_lidar, intensities = deskew_radar_to_lidar(frame.radar, gt_traj, calib)
 ```
 
+### Motion compensation and rolling shutter
+
+No sensor on the robot captures instantly. A LiDAR scan takes 0.1 s, a radar sweep 0.25 s, and the
+thermal camera reads its rows one after another (about 16 ms per frame). The RGB cameras behave as
+global shutters.
+
+```python
+from go_devkit import (
+    Calibration, GOSequence, deskew_lidar, densify_with_gyro, project_world_to_rectified,
+)
+from go_devkit.geometry import T_OPTICAL_FROM_FLU
+
+calib = Calibration.for_sequence("2025-01-24-13-07-50_newcal", refined=True)
+seq = GOSequence("2025-01-24-13-07-50_newcal", root="./go_data", calib=calib)
+
+# trajectory: LiDAR odometry on the LiDAR point clock. The gyro fills in the motion between poses.
+# The gyro is mounted upside down: without R_lidar_imu its rates would make things worse.
+fast = densify_with_gyro(
+    trajectory, gyro_times_s, gyro_rad_s,
+    R_lidar_imu=calib.get_transform(calib.reference_frame, "lester/imu_link")[:3, :3],
+    gyro_delay_s=-calib.imu_time_offset_s,      # the MicroStrain reports about 5 ms late
+)
+for frame in seq.iter_lidar():
+    points = deskew_lidar(frame.xyz, frame.timestamp_s + frame.time_offsets_s, fast)
+
+lwir = calib.cameras["lwir"]                   # focal lengths and row timing
+uv, depth, valid = project_world_to_rectified(
+    points_world, fast,
+    T_OPTICAL_FROM_FLU @ calib.get_transform("lester/lwir_front_link", calib.reference_frame),
+    lwir.intrinsics(camera_info), image_stamp_s, lwir.shutter,
+)
+```
+
+`refined=True` is opt-in. It replaces published values by estimates made on the recordings
+themselves: camera poses, focal lengths and clocks, the thermal camera's row readout, the radar
+mount, clock and range model, the GPS antenna position and clock, and the IMU rotation and clock.
+Mounts are bolted down, so a recording that could not determine one gets the campaign estimate.
+Clocks belong to a recording and are fitted on it wherever it can determine them.
+`calib.raw["refinement"]` lists `source` and `clock_source` (`recording` or `campaign`) for every
+sensor, with uncertainties and held-out errors. Its top-level `campaign_estimates` (in
+`registry/calib_refined.yaml`) holds one calibration per campaign. Limits:
+
+- The time offsets lead to the clock of the LiDAR *points*. Do not mix them with odometry that
+  stamps a whole scan with its start time.
+- The trajectory fit cannot see the height of the GPS antenna. The file carries a value measured
+  from the LiDAR's view of the antenna housing and a photo of the vehicle (-0.26 ± 0.02 m in both
+  campaigns), with `height_sigma_m` and `height_source`.
+- Camera and IMU clocks are not applied for you. Pass `calib.cameras[name].shutter` to the
+  projection and `-calib.imu_time_offset_s` to `densify_with_gyro`, as above.
+- `GOSequence.read_camera_intrinsics()` returns the refined focal lengths, so exports made with a
+  refined calibration carry them. The camera clocks are not written into exports.
+- `RadarScan.to_cartesian` applies the radar range offset only when you pass
+  `range_offset_m=calib.radar_specs.range_offset_m`.
+
+
 ## PyTorch batches
 
 Install this checkout with `python -m pip install -e '.[torch]'`. In the starter,

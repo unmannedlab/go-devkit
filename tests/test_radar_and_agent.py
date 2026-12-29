@@ -71,8 +71,16 @@ def test_real_radar_archive_sync_valid_flags_and_oxford_export(tmp_path: Path) -
     with RadarArchive(REAL_SYNCED_RADAR) as arc_synced, RadarArchive(REAL_RAW_RADAR) as arc_raw:
         assert arc_synced.sync_mode == "already_synced"
         assert arc_raw.sync_mode == "needs_sync"
-        assert len(arc_synced) == len(arc_raw) == 389
+        # 389 images. 9 cannot be timed: 5 fragments of a few rows, and 4 sweeps of 129 to 174
+        # rows whose end stamp matches no rotation of the radar
+        assert len(arc_synced) == len(arc_raw) == 380
         assert np.allclose(arc_synced.timestamps, arc_raw.timestamps, atol=1e-6)
+        for i in (0, 100, 379):
+            a, b = arc_synced[i], arc_raw[i]
+            assert a.row_times_s is not None
+            assert np.array_equal(a.row_times_s, b.row_times_s)
+            assert np.array_equal(a.valid_azimuths, b.valid_azimuths)
+            assert np.array_equal(a.polar, b.polar)
         scan = arc_synced[0]
         assert scan.polar.shape == (400, 6000)
         # 2025-01-23-12-37-23 is a known partial-loss run -> valid_azimuths must preserve col 10

@@ -48,6 +48,12 @@ class SequenceMeta:
         p = REGISTRY_DIR / "radar_sync" / self.radar_sync_csv
         return p if p.is_file() else None
 
+    @property
+    def radar_rows_path(self) -> Path | None:
+        """Measured radar row times, for recordings whose message headers are not a clock."""
+        p = REGISTRY_DIR / "radar_rows" / f"{self.name}.npz"
+        return p if p.is_file() else None
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,

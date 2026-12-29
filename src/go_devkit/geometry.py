@@ -90,8 +90,14 @@ def polar_to_cartesian_bev(
     order: int = 1,
     valid_azimuths: np.ndarray | None = None,
     max_az_gap_rad: float = 0.06,
+    range_offset_m: float = 0.0,
 ) -> np.ndarray:
     """Convert a (N_az, N_bins) polar radar sweep into a (size_px, size_px) Cartesian BEV image.
+
+    range_offset_m: added to the range of every bin, ``calib.radar_specs.range_offset_m`` of a
+    refined calibration (about -0.4 m, nine bins). This function places bin k at ``k * range_res_m``;
+    the fitted offset belongs to bin centres at ``(k + 0.5) * range_res_m``, as in
+    :func:`deskew_radar_to_lidar`, so half a bin (2 cm) remains here.
 
     Convention: image center is sensor origin; +X (forward) points UP (row 0), +Y (left) points LEFT (col 0).
     Invalid azimuth rows (`valid_azimuths == False`) and large missing-sector angular gaps (`> max_az_gap_rad`)
@@ -112,7 +118,7 @@ def polar_to_cartesian_bev(
     grid = (np.arange(size_px, dtype=np.float64) - half) * float(resolution_m)
     yy, xx = np.meshgrid(-grid, -grid)  # xx: forward, yy: left
 
-    r_bins = np.hypot(xx, yy) / float(range_res_m)
+    r_bins = (np.hypot(xx, yy) - float(range_offset_m)) / float(range_res_m)
     theta = np.arctan2(yy, xx) % (2.0 * np.pi)
 
     az_order = np.argsort(az_use)
@@ -155,14 +161,18 @@ def deskew_radar_to_lidar(
     top_k_per_azimuth: int = 4,
     strict_bounds: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Extract strong valid radar returns and apply full SE(3) motion compensation into LiDAR frame."""
+    """Extract strong valid radar returns and apply full SE(3) motion compensation into LiDAR frame.
+
+    Every row uses its own capture time. Ranges are corrected for the constant offset and, because
+    the radar is FMCW, for the Doppler shift of static objects (both from ``calib.radar_specs``).
+    """
     n_az, n_bins = scan.polar.shape
     row_times = scan.row_timestamps_lidar(calib)
     valid_az = scan.valid_azimuths if scan.valid_azimuths is not None else np.ones(n_az, dtype=bool)
     if not np.any(valid_az):
         return np.empty((0, 3), dtype=np.float64), np.empty((0,), dtype=np.float32)
 
-    t_ref = float(ref_time_s) if ref_time_s is not None else float(0.5 * (row_times[0] + row_times[-1]))
+    t_ref = float(ref_time_s) if ref_time_s is not None else scan.midpoint_lidar_s(calib)
 
     min_bin = max(0, int(min_range_m / scan.range_res_m))
     max_bin = min(n_bins, int(max_range_m / scan.range_res_m))
@@ -177,6 +187,19 @@ def deskew_radar_to_lidar(
 
     R_rows, t_rows = trajectory.interpolate(row_times, strict_bounds=strict_bounds)
     T_lidar_radar = calib.T_lidar_radar
+    specs = calib.radar_specs
+    closing = np.zeros(n_az)
+    if specs.doppler_range_s:
+        # Speed of the antenna along each beam, from the trajectory 20 ms either side of the row
+        beams = np.column_stack(
+            (np.cos(scan.azimuths_rad), np.sin(scan.azimuths_rad), np.zeros(n_az))
+        )
+        antenna = []
+        for h in (-0.02, 0.02):
+            R_h, t_h = trajectory.interpolate(row_times, dt=h, strict_bounds=strict_bounds)
+            antenna.append(R_h @ T_lidar_radar[:3, 3] + t_h)
+        velocity = (antenna[1] - antenna[0]) / 0.04
+        closing = np.einsum("ni,nij,nj->n", velocity, R_rows @ T_lidar_radar[:3, :3], beams)
 
     pts_list: list[np.ndarray] = []
     int_list: list[np.ndarray] = []
@@ -193,6 +216,7 @@ def deskew_radar_to_lidar(
             top_local = np.argpartition(row[above], -top_k_per_azimuth)[-top_k_per_azimuth:]
             above = above[top_local]
         ranges = (above + min_bin + 0.5) * scan.range_res_m
+        ranges = ranges + specs.range_offset_m + specs.doppler_range_s * closing[i]
         az = float(scan.azimuths_rad[i])
         pts_r = np.column_stack((ranges * np.cos(az), ranges * np.sin(az), np.zeros_like(ranges)))
 
