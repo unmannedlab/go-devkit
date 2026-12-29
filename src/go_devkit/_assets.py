@@ -74,6 +74,8 @@ class Asset:
         return "verified"
 
     def resume(self, paths):
+        if self.kind == "route1-continuous":
+            return dl.download_route1_continuous(paths.root)
         if self.kind == "trajectories":
             return dl.download_trajectories(paths.root)
         if self.split:
@@ -165,6 +167,13 @@ def _calibrations(paths):
 def selection(paths, task, sequences, annotations, bag, radar, split):
     """With no selector, enumerate the known local cache without scanning arbitrary files."""
     mini = Asset("mini", "mini", paths.root / dl.MINI_FILENAME, dl.MINI_SIZE, dl.MINI_SHA256)
+    continuous = Asset(
+        "route1-continuous",
+        dl.ROUTE1_VERSION,
+        paths.root / "trajectories" / dl.ROUTE1_VERSION / dl.ROUTE1_FILENAME,
+        dl.ROUTE1_SIZE,
+        dl.ROUTE1_SHA256,
+    )
     trajectories = Asset(
         "trajectories",
         dl.TRAJECTORY_VERSION,
@@ -187,6 +196,8 @@ def selection(paths, task, sequences, annotations, bag, radar, split):
         raise ValueError("--split requires an annotation task or key and train, val or test.")
     if task == "trajectories":
         yield trajectories
+    elif task == "route1-continuous":
+        yield continuous
     elif task == "mini":
         yield mini
     elif task == "calibrations":
@@ -200,6 +211,7 @@ def selection(paths, task, sequences, annotations, bag, radar, split):
     else:
         yield mini
         yield trajectories
+        yield continuous
         yield from _calibrations(paths)
         for which in (None, *SPLITS):
             if which and not (paths.root / "splits" / which / "annotations").is_dir():

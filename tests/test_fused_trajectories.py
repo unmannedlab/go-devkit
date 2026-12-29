@@ -100,3 +100,31 @@ def test_unmanaged_extraction_preserved(bundle):
     with pytest.raises(FileExistsError):
         dl.download_trajectories(bundle, overwrite=True)
     assert (existing / "user").read_text() == "keep"
+
+
+def test_continuous_route_is_opt_in(bundle, monkeypatch):
+    archive = bundle.parent / "continuous.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr(f"{dl.ROUTE1_FOLDER}/poses.csv", "epoch_us,source,scoring\n")
+    monkeypatch.setattr(dl, "ROUTE1_URL", archive.as_uri())
+    monkeypatch.setattr(dl, "ROUTE1_SIZE", archive.stat().st_size)
+    monkeypatch.setattr(dl, "ROUTE1_SHA256", sha(archive.read_bytes()))
+    paths = DataPaths.resolve(bundle)
+    (item,) = selection(paths, "route1-continuous", None, None, True, False, None)
+    original = dl.download_trajectories(bundle)
+    assert item.check() == "missing"
+    assert item.path == bundle / "trajectories" / "v4.1.0" / dl.ROUTE1_FILENAME
+    assert item in selection(paths, None, None, None, True, False, None)
+    assert dl.download_route1_continuous(bundle, extract=False) == item.path
+    assert item.check() == "verified"
+    folder = Path(dl.download_task("route1-continuous", root=bundle)["trajectories"])
+    assert (folder / "poses.csv").is_file()
+    assert folder == item.resume(paths)
+    assert folder != original and (original / "recordings.csv").is_file()
+    assert not paths.bags_dir.exists() and not paths.calibration_dir.exists()
+    assert [len(seg) for seg in tr.FusedTrajectory(NAME, root=bundle).segments] == [1, 1]
+    item.path.write_bytes(archive.read_bytes().replace(b"poses.csv", b"wrong.csv"))
+    with pytest.raises(ValueError, match="SHA-256"):
+        item.check()
+    with pytest.raises(ValueError):
+        dl.download_route1_continuous(bundle)

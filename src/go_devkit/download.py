@@ -702,12 +702,31 @@ TRAJECTORY_URL = (
 )
 
 
-def download_trajectories(
-    root: str | Path | None = None, *, extract: bool = True, overwrite: bool = False
+ROUTE1_VERSION = "v4.1.0"
+ROUTE1_FOLDER = f"GO_route1_continuous_{ROUTE1_VERSION}"
+ROUTE1_FILENAME = ROUTE1_FOLDER + ".zip"
+ROUTE1_SIZE = 2_158_818
+ROUTE1_SHA256 = "4ed43580fd02aebfe4d0b51ca63120f4aa427048e380cad2a6629682c5ea85b7"
+ROUTE1_URL = (
+    "https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/"
+    f"trajectories/{ROUTE1_VERSION}/{ROUTE1_FILENAME}"
+)
+
+
+def _trajectory_bundle(
+    root: str | Path | None,
+    *,
+    version: str,
+    folder_name: str,
+    url: str,
+    size: int,
+    digest: str,
+    index: str,
+    extract: bool,
+    overwrite: bool,
 ) -> Path:
-    """Fetch the experimental fused trajectories independently of bags and GPS labels."""
-    base = DataPaths.resolve(root).root / "trajectories" / TRAJECTORY_VERSION
-    archive = base / TRAJECTORY_FILENAME
+    base = DataPaths.resolve(root).root / "trajectories" / version
+    archive = base / (folder_name + ".zip")
     target = base / "unpacked"
     if extract and (
         target.is_symlink()
@@ -715,25 +734,58 @@ def download_trajectories(
     ):
         raise FileExistsError(f"Refusing to replace unmanaged directory {target}.")
     download_url(
-        TRAJECTORY_URL,
+        url,
         archive,
-        expected_sha256=TRAJECTORY_SHA256,
-        expected_size=TRAJECTORY_SIZE,
+        expected_sha256=digest,
+        expected_size=size,
         overwrite=overwrite,
     )
     if not extract:
         return archive
-    folder = extract_zip(archive, target, overwrite=overwrite, verified_sha256=TRAJECTORY_SHA256)
-    payload = folder / TRAJECTORY_FOLDER
-    if not (payload / "recordings.csv").is_file():
-        raise ValueError(
-            f"Missing recording index in {payload}. Restore the verified ZIP extraction."
-        )
+    folder = extract_zip(archive, target, overwrite=overwrite, verified_sha256=digest)
+    payload = folder / folder_name
+    if not (payload / index).is_file():
+        raise ValueError(f"Missing {index} in {payload}. Restore the verified ZIP extraction.")
     return payload
+
+
+def download_trajectories(
+    root: str | Path | None = None, *, extract: bool = True, overwrite: bool = False
+) -> Path:
+    """Fetch the experimental fused trajectories independently of bags and GPS labels."""
+    return _trajectory_bundle(
+        root,
+        version=TRAJECTORY_VERSION,
+        folder_name=TRAJECTORY_FOLDER,
+        url=TRAJECTORY_URL,
+        size=TRAJECTORY_SIZE,
+        digest=TRAJECTORY_SHA256,
+        index="recordings.csv",
+        extract=extract,
+        overwrite=overwrite,
+    )
+
+
+def download_route1_continuous(
+    root: str | Path | None = None, *, extract: bool = True, overwrite: bool = False
+) -> Path:
+    """Fetch the optional Route 1 reconstruction separately from the scan poses."""
+    return _trajectory_bundle(
+        root,
+        version=ROUTE1_VERSION,
+        folder_name=ROUTE1_FOLDER,
+        url=ROUTE1_URL,
+        size=ROUTE1_SIZE,
+        digest=ROUTE1_SHA256,
+        index="poses.csv",
+        extract=extract,
+        overwrite=overwrite,
+    )
 
 
 TASK_PRESETS: dict[str, dict[str, object]] = {
     "trajectories": {},
+    "route1-continuous": {},
     "mini": {},
     "rgb-seg": {"annotations": ["rgb_segmentation"]},
     "thermal-segmentation": {"annotations": ["lwir_segmentation", "lwir_segmentation_refined"]},
@@ -766,8 +818,9 @@ def download_task(
     if task not in TASK_PRESETS:
         raise ValueError(f"Unknown task preset '{task}'. Available: {sorted(TASK_PRESETS)}")
     paths = DataPaths.resolve(root)
-    if task == "trajectories":
-        folder = download_trajectories(root, extract=extract, overwrite=overwrite)
+    if task in {"trajectories", "route1-continuous"}:
+        fetch = download_trajectories if task == "trajectories" else download_route1_continuous
+        folder = fetch(root, extract=extract, overwrite=overwrite)
         return {"root": str(paths.root), "task": task, "trajectories": str(folder)}
     if task == "mini":
         mini = download_mini(root, extract=extract, overwrite=overwrite)

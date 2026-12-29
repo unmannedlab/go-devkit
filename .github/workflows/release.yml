@@ -1,7 +1,7 @@
 name: Publish go-devkit
 on:
   push:
-    tags: ['v0.6.0']
+    tags: ['v0.6.1']
 
 permissions:
   contents: read
@@ -29,5 +29,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "go-devkit $GITHUB_REF_NAME · Fused trajectories and per-recording calibration" \
+            --title "go-devkit $GITHUB_REF_NAME · Optional continuous Route 1 trajectory" \
             --notes-file RELEASE.md "dist/$GITHUB_REF_NAME/"*
