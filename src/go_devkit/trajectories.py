@@ -15,7 +15,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from go_devkit.config import DataPaths
-from go_devkit.download import TRAJECTORY_FOLDER, TRAJECTORY_VERSION
+from go_devkit.download import (
+    CONTINUOUS_FOLDER,
+    CONTINUOUS_VERSION,
+    TRAJECTORY_FOLDER,
+    TRAJECTORY_VERSION,
+)
 from go_devkit.registry import normalize_sequence_name
 
 _MANIFEST_SHA256 = "f94395e43aad7c17850c79ceec08b94a2acda07719cfdf9c844d4d62a9d784ac"
@@ -209,3 +214,91 @@ class FusedTrajectory:
                 if any(self._groups.get(self._epochs[k]) != segment + 1 for k in (i, j)):
                     raise ValueError("Invalid bracket")
                 yield self._pose(i, j, t, v, "model_100hz")
+
+
+_CONTINUOUS_MANIFEST = "bb2505cca29cbe18f588f78459c7719802da3f44730f92f0b15e693b8219135e"
+
+
+@dataclass(frozen=True)
+class ContinuousPose:
+    """An experimental pose in the campaign frame, including inferred samples."""
+
+    recording: str
+    epoch_us: int
+    xyz_m: tuple[float, float, float]
+    xyzw: tuple[float, float, float, float]
+    source: str
+    quality: str
+    notes: tuple[str, ...]
+    v4_index: int | None
+    v4_interval: int | None
+    v4_reason: str
+    v4_alerts: str
+    v3_flag: str
+    v3_warning: str
+    v3_zone: str
+    gap_id: int | None
+    radar_distance_s: float | None
+    scoring: bool = False
+
+
+def continuous_poses(name: str, *, root: str | Path | None = None) -> tuple[ContinuousPose, ...]:
+    """Return one v4.2 recording with all diagnostic and reconstructed poses.
+
+    Requires the optional continuous download. Use FusedTrajectory to work
+    with the original scan intervals. Neither representation permits scoring.
+    """
+    base = DataPaths.resolve(root).root
+    folder = base / "trajectories" / CONTINUOUS_VERSION / "unpacked" / CONTINUOUS_FOLDER
+    if not folder.is_dir():
+        folder = base / CONTINUOUS_FOLDER
+    manifest = folder / "SHA256SUMS"
+    if not manifest.is_file():
+        raise FileNotFoundError("Run go-devkit download --task continuous with the same root.")
+    contents = manifest.read_bytes()
+    if hashlib.sha256(contents).hexdigest() != _CONTINUOUS_MANIFEST:
+        raise ValueError("Continuous trajectory manifest mismatch")
+    hashes = dict(s.split("  ", 1)[::-1] for s in contents.decode().splitlines())
+
+    def read_csv(path: str):
+        data = (folder / path).read_bytes()
+        if hashlib.sha256(data).hexdigest() != hashes.get(path):
+            raise ValueError(f"Check failed for {path}")
+        return csv.DictReader(io.StringIO(data.decode()))
+
+    key = _recording(name)
+    found = [r for r in read_csv("recordings.csv") if r["lab"] == name or r["recording"] == key]
+    if len(found) != 1:
+        raise KeyError(name)
+    rec = found[0]
+    result: list[ContinuousPose] = []
+    for r in read_csv(rec["folder"] + "/poses.csv"):
+        epoch = int(r["epoch_us"])
+        if result and not 0 < epoch - result[-1].epoch_us <= 150_000:
+            raise ValueError("Bad continuous timestamp")
+        if r["scoring"] != "0" or not r["source"] or not r["quality"]:
+            raise ValueError("Invalid continuous flags")
+        v = validate(tuple(float(r[k]) for k in ("x", "y", "z", "qx", "qy", "qz", "qw")))
+        result.append(
+            ContinuousPose(
+                recording=rec["recording"],
+                epoch_us=epoch,
+                xyz_m=v[:3],
+                xyzw=v[3:],
+                source=r["source"],
+                quality=r["quality"],
+                notes=tuple(filter(None, r["notes"].split("|"))),
+                v4_index=int(r["v4_index"]) if r["v4_index"] else None,
+                v4_interval=int(r["v4_interval"]) if r["v4_interval"] else None,
+                v4_reason=r["v4_reason"],
+                v4_alerts=r["v4_alerts"],
+                v3_flag=r["v3_flag"],
+                v3_warning=r["v3_warning"],
+                v3_zone=r["v3_zone"],
+                gap_id=int(r["gap_id"]) if r["gap_id"] else None,
+                radar_distance_s=float(r["radar_distance_s"]) if r["radar_distance_s"] else None,
+            )
+        )
+    if len(result) != int(rec["poses"]):
+        raise ValueError("Unexpected continuous pose count")
+    return tuple(result)

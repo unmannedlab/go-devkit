@@ -713,6 +713,17 @@ ROUTE1_URL = (
 )
 
 
+CONTINUOUS_VERSION = "v4.2.0"
+CONTINUOUS_FOLDER = f"GO_continuous_{CONTINUOUS_VERSION}"
+CONTINUOUS_FILENAME = CONTINUOUS_FOLDER + ".zip"
+CONTINUOUS_SIZE = 18_118_876
+CONTINUOUS_SHA256 = "22ca54135e83757f1d05f97ff0cb52afaf222c96e0e6f1f395976d9b9d7f16f3"
+CONTINUOUS_URL = (
+    "https://huggingface.co/buckets/maskjp/the-great-outdoors-dataset/resolve/"
+    f"trajectories/{CONTINUOUS_VERSION}/{CONTINUOUS_FILENAME}"
+)
+
+
 def _trajectory_bundle(
     root: str | Path | None,
     *,
@@ -783,7 +794,25 @@ def download_route1_continuous(
     )
 
 
+def download_continuous(
+    root: str | Path | None = None, *, extract: bool = True, overwrite: bool = False
+) -> Path:
+    """Download 17 separate continuous tracks with flagged model samples."""
+    return _trajectory_bundle(
+        root,
+        version=CONTINUOUS_VERSION,
+        folder_name=CONTINUOUS_FOLDER,
+        url=CONTINUOUS_URL,
+        size=CONTINUOUS_SIZE,
+        digest=CONTINUOUS_SHA256,
+        index="recordings.csv",
+        extract=extract,
+        overwrite=overwrite,
+    )
+
+
 TASK_PRESETS: dict[str, dict[str, object]] = {
+    "continuous": {},
     "trajectories": {},
     "route1-continuous": {},
     "mini": {},
@@ -818,8 +847,12 @@ def download_task(
     if task not in TASK_PRESETS:
         raise ValueError(f"Unknown task preset '{task}'. Available: {sorted(TASK_PRESETS)}")
     paths = DataPaths.resolve(root)
-    if task in {"trajectories", "route1-continuous"}:
-        fetch = download_trajectories if task == "trajectories" else download_route1_continuous
+    fetch = {
+        "trajectories": download_trajectories,
+        "route1-continuous": download_route1_continuous,
+        "continuous": download_continuous,
+    }.get(task)
+    if fetch is not None:
         folder = fetch(root, extract=extract, overwrite=overwrite)
         return {"root": str(paths.root), "task": task, "trajectories": str(folder)}
     if task == "mini":
